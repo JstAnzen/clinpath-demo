@@ -22,20 +22,20 @@ node server.js
 
 The dataset case is selected locally by the Node server. MedGemma is used for simulated patient replies and the case review.
 
-## Educator-approved case gate
+## Draft case use and review status
 
-The server only makes a case available when its row has `Review Status` exactly `Approved`, a non-empty `Reviewer` and `Reviewer Qualification`, and all required profile, history, answer-key, alternative, source, and source-date fields. A qualified educator must perform the review and enter the approval. The app does not mark cases approved on its own. Availability is shown separately for each specialty and difficulty.
+Complete cases can be used for prototype practice without waiting for educator approval. The app keeps each workbook's actual `Review Status`, reviewer, and reviewer qualification visible; it never changes a draft to approved or implies that an unreviewed case has been reviewed. Availability is shown separately for each specialty and difficulty. Rows missing required patient, answer-key, source-title, source-link, or review-status fields remain unavailable. Missing source dates are shown as missing and flagged for follow-up rather than invented or used to block prototype practice.
 
-The supplied workbooks currently mark their cases as drafts requiring clinician review. Until an educator reviews and approves cases, the app will show zero available cases for that specialty and keep its session start disabled. This is intentional; it does not treat draft cases as reviewed.
+The supplied workbooks currently contain draft cases. Treat their feedback as prototype educational material until a qualified educator reviews them. Do not use unreviewed cases to establish learner competence or guide real patient care.
 
 ## Agent workflow
 
-1. The learner chooses a specialty and support level. The server checks and reads only that specialty's workbook, then selects one approved case at that level.
+1. The learner chooses a specialty and support level. The server checks and reads only that specialty's workbook, then selects one complete case at that level. It shuffles the available cases and serves each once before starting a new cycle. Draft cases are available for prototype practice and are labeled with their actual review status.
 2. MedGemma creates original patient-facing opening and guided-question wording from case facts, without receiving the answer key.
 3. After each learner message, a bounded planner chooses one allowed action. The server validates the action and any fact keys, then runs an allowlisted tool such as revealing up to two relevant patient facts, presenting an explicitly requested hint, asking for clarification, prompting a summary, or requesting a provisional assessment.
 4. Patient replies receive only the selected case's patient-facing facts that have been revealed so far. The answer key is held for the evaluation request after submission.
 5. The session tracks questions, revealed fact fields, hints, notes, and assessment. It allows at most 30 learner turns, 30 minutes, and three agent steps per turn.
-6. After submission, feedback covers seven separate areas with a 0–4 rubric and a `Not enough evidence` option. Examples must be verifiable against the learner's transcript or notes. Hint use alone is not penalized.
+6. After submission, feedback covers seven separate areas with a 0–4 rubric and a `Not enough evidence` option. Examples must be verifiable against the learner's transcript or notes. Hint use alone is not penalized. The review displays the case's source and its actual review status, including when it remains a draft.
 
 The browser never receives the full workbook or answer key before evaluation. The interview shows the selected case ID, source title, and review status. The feedback shows the source title, source date, reviewer, and source link.
 

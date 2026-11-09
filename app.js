@@ -4,8 +4,8 @@ const STORAGE_KEY = 'clinpath_ai_progress_v5';
 let selectedSpecialty = 'Cardiology';
 let selectedSupportLevel = 'Beginner';
 let activeGuidedQuestions = [];
-let approvedCasesAvailable = false;
-let approvedCasesByDifficulty = {};
+let datasetCasesAvailable = false;
+let availableCasesByDifficulty = {};
 
 // Views
 const setupView = document.getElementById('setupView');
@@ -70,16 +70,17 @@ async function checkAiConnection(specialty = selectedSpecialty) {
   try {
     const res = await fetch(`/api/status?specialty=${encodeURIComponent(specialty)}`);
     const data = await res.json();
-    approvedCasesByDifficulty = data.approvedCasesByDifficulty || {};
+    if (data.datasetSpecialty && data.datasetSpecialty !== selectedSpecialty) return;
+    availableCasesByDifficulty = data.availableCasesByDifficulty || {};
     updateCaseReadiness();
     if (data.online) {
       aiStatusPill.classList.remove('offline');
       aiStatusDot.classList.remove('offline');
-      statusText.textContent = `AI Connected · ${data.model} · ${data.approvedCaseCount || 0} reviewed cases`;
+      statusText.textContent = `AI Connected · ${data.model} · ${data.availableCaseCount || 0} ${selectedSpecialty} cases`;
     } else {
       aiStatusPill.classList.add('offline');
       aiStatusDot.classList.add('offline');
-      statusText.textContent = `AI Disconnected · ${data.approvedCaseCount || 0} reviewed cases · Run Ollama`;
+      statusText.textContent = `AI Disconnected · ${data.availableCaseCount || 0} ${selectedSpecialty} cases · Run Ollama`;
     }
   } catch (err) {
     aiStatusPill.classList.add('offline');
@@ -90,18 +91,18 @@ async function checkAiConnection(specialty = selectedSpecialty) {
 }
 
 function updateCaseReadiness() {
-  const totalApproved = Object.values(approvedCasesByDifficulty).reduce((sum, count) => sum + Number(count || 0), 0);
-  const levelCount = Number(approvedCasesByDifficulty[selectedSupportLevel]) || 0;
-  approvedCasesAvailable = levelCount > 0;
-  startConsultationBtn.disabled = !approvedCasesAvailable;
-  startConsultationBtn.textContent = approvedCasesAvailable
-    ? `📂 Start reviewed ${selectedSpecialty} case →`
-    : 'Waiting for educator-reviewed cases';
-  const message = totalApproved === 0
-    ? `No educator-approved ${selectedSpecialty} cases are available yet. A qualified educator must review cases in that workbook, set Review Status to “Approved”, and fill in Reviewer and Reviewer Qualification.`
-    : approvedCasesAvailable
-      ? `${levelCount} educator-approved ${selectedSupportLevel} ${selectedSpecialty} case(s) available.`
-      : `No educator-approved ${selectedSupportLevel} ${selectedSpecialty} cases are available. Choose another support level or ask the educator to review cases at this level.`;
+  const totalAvailable = Object.values(availableCasesByDifficulty).reduce((sum, count) => sum + Number(count || 0), 0);
+  const levelCount = Number(availableCasesByDifficulty[selectedSupportLevel]) || 0;
+  datasetCasesAvailable = levelCount > 0;
+  startConsultationBtn.disabled = !datasetCasesAvailable;
+  startConsultationBtn.textContent = datasetCasesAvailable
+    ? `📂 Start ${selectedSpecialty} case →`
+    : 'No complete cases at this level';
+  const message = totalAvailable === 0
+    ? `No complete ${selectedSpecialty} cases are available. Check the workbook for missing case, source, or review-status fields.`
+    : datasetCasesAvailable
+      ? `${levelCount} ${selectedSupportLevel} ${selectedSpecialty} case(s) available. Sessions rotate through these cases before repeating; check each case’s review status before practice.`
+      : `No complete ${selectedSupportLevel} ${selectedSpecialty} cases are available. Choose another support level.`;
   document.getElementById('caseReadinessMessage').textContent = message;
 }
 
@@ -184,10 +185,10 @@ function bindEvents() {
     } catch (err) {
       alert('Could not reach local server. Ensure node server.js and Ollama are running.');
     } finally {
-      startConsultationBtn.disabled = !approvedCasesAvailable;
-      startConsultationBtn.textContent = approvedCasesAvailable
-        ? `📂 Start reviewed ${selectedSpecialty} case →`
-        : 'Waiting for educator-reviewed cases';
+      startConsultationBtn.disabled = !datasetCasesAvailable;
+      startConsultationBtn.textContent = datasetCasesAvailable
+        ? `📂 Start ${selectedSpecialty} case →`
+        : 'No complete cases at this level';
     }
   });
 
@@ -247,10 +248,12 @@ function launchInterviewWorkspace(data) {
   activePatientPersona.textContent = c.patient;
   const datasetNotice = document.getElementById('activeDatasetNotice');
   const metadata = c.datasetMetadata || {};
+  const reviewStatus = metadata.reviewStatus || 'Review status unavailable';
   datasetNotice.textContent = [
     metadata.caseId ? `Case ${metadata.caseId}` : '',
-    metadata.reviewStatus || 'Dataset review status unavailable',
-    metadata.reviewer ? `Reviewed by ${metadata.reviewer}${metadata.reviewerQualification ? ` (${metadata.reviewerQualification})` : ''}` : '',
+    /^approved$/i.test(reviewStatus) ? `Review status: ${reviewStatus}` : `PROTOTYPE DRAFT · Educator approval not recorded · ${reviewStatus}`,
+    metadata.sourceDateMissing ? 'Source date missing · flagged for follow-up' : '',
+    metadata.reviewer ? `Reviewer: ${metadata.reviewer}${metadata.reviewerQualification ? ` (${metadata.reviewerQualification})` : ''}` : '',
     metadata.sourceTitle ? `Source: ${metadata.sourceTitle}` : ''
   ].filter(Boolean).join(' · ');
 
@@ -452,11 +455,14 @@ function renderConsultationReview(r) {
     link.textContent = 'Open source';
     sourceNode.append(document.createTextNode(source.sourceTitle ? ' · ' : ''), link);
   }
-  if (source.sourceDate) sourceNode.append(document.createTextNode(` · Source date: ${source.sourceDate}`));
+  sourceNode.append(document.createTextNode(source.sourceDate
+    ? ` · Source date: ${source.sourceDate}`
+    : ' · Source date not provided; flagged for follow-up'));
+  const statusLabel = source.reviewStatus || 'Review status unavailable';
   document.getElementById('reviewCaseStatus').textContent = [
     source.caseId ? `Case ${source.caseId}` : '',
-    source.reviewStatus || 'Review status unavailable',
-    source.reviewer ? `Reviewed by ${source.reviewer}${source.reviewerQualification ? ` (${source.reviewerQualification})` : ''}` : ''
+    /^approved$/i.test(statusLabel) ? `Review status: ${statusLabel}` : `UNREVIEWED PROTOTYPE CASE · ${statusLabel}`,
+    source.reviewer ? `Reviewer: ${source.reviewer}${source.reviewerQualification ? ` (${source.reviewerQualification})` : ''}` : ''
   ].filter(Boolean).join(' · ');
 
   const anchorsList = document.getElementById('reviewAnchorsList');
