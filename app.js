@@ -1,7 +1,6 @@
 const SESSION_ID = 'clinpath-' + Math.random().toString(36).substring(2, 9);
 const STORAGE_KEY = 'clinpath_ai_progress_v5';
 
-let selectedSpecialty = 'Cardiology';
 let selectedSupportLevel = 'Beginner';
 let activeGuidedQuestions = [];
 
@@ -20,7 +19,6 @@ const aiStatusDot = document.getElementById('aiStatusDot');
 const statusText = document.getElementById('statusText');
 
 // Setup Elements
-const specialtyListContainer = document.getElementById('specialtyListContainer');
 const supportLevelList = document.getElementById('supportLevelList');
 const startConsultationBtn = document.getElementById('startConsultationBtn');
 
@@ -67,14 +65,15 @@ async function checkAiConnection() {
   try {
     const res = await fetch('/api/status');
     const data = await res.json();
+    const datasetStatus = data.datasetSpecialties?.includes('Cardiology') ? 'Cardiology dataset ready' : 'Cardiology dataset unavailable';
     if (data.online) {
       aiStatusPill.classList.remove('offline');
       aiStatusDot.classList.remove('offline');
-      statusText.textContent = `AI Connected · ${data.model} · ${data.datasetSpecialties?.length || 0}/5 datasets`;
+      statusText.textContent = `AI Connected · ${data.model} · ${datasetStatus}`;
     } else {
       aiStatusPill.classList.add('offline');
       aiStatusDot.classList.add('offline');
-      statusText.textContent = `AI Disconnected · ${data.datasetSpecialties?.length || 0}/5 datasets · Run Ollama`;
+      statusText.textContent = `AI Disconnected · ${datasetStatus} · Run Ollama`;
     }
   } catch (err) {
     aiStatusPill.classList.add('offline');
@@ -117,15 +116,6 @@ function bindEvents() {
   document.getElementById('continuePracticeCard').addEventListener('click', () => showView('setup'));
   backToSetupBtn.addEventListener('click', () => showView('setup'));
 
-  specialtyListContainer.querySelectorAll('.radio-card').forEach(card => {
-    card.addEventListener('click', () => {
-      selectedSpecialty = card.dataset.specialty;
-      specialtyListContainer.querySelectorAll('.radio-card').forEach(c => c.classList.remove('selected'));
-      card.classList.add('selected');
-      card.querySelector('input').checked = true;
-    });
-  });
-
   supportLevelList.querySelectorAll('.radio-card').forEach(card => {
     card.addEventListener('click', () => {
       selectedSupportLevel = card.dataset.level;
@@ -137,7 +127,7 @@ function bindEvents() {
 
   startConsultationBtn.addEventListener('click', async () => {
     startConsultationBtn.disabled = true;
-    startConsultationBtn.textContent = `⏳ Loading a ${selectedSpecialty} dataset case...`;
+    startConsultationBtn.textContent = '⏳ Loading a Cardiology case...';
 
     try {
       const res = await fetch('/api/start-session', {
@@ -145,7 +135,6 @@ function bindEvents() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           sessionId: SESSION_ID,
-          specialty: selectedSpecialty,
           supportLevel: selectedSupportLevel
         })
       });
@@ -161,7 +150,7 @@ function bindEvents() {
       alert('Could not reach local server. Ensure node server.js and Ollama are running.');
     } finally {
       startConsultationBtn.disabled = false;
-      startConsultationBtn.textContent = '📂 Load Dataset Case & Start Consultation →';
+      startConsultationBtn.textContent = '📂 Start Cardiology case →';
     }
   });
 

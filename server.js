@@ -12,13 +12,8 @@ let OLLAMA_ONLINE = false;
 
 app.use(express.json());
 
-const DATASET_FILES = {
-    Cardiology: 'cardiology_case_dataset_2026-11-08.xlsx',
-    Neurology: 'neurology_case_dataset_2026-11-08.xlsx',
-    Psychiatry: 'psychiatry_psychology_case_dataset_2026-11-08.xlsx',
-    Pulmonology: 'pulmonology_case_dataset_2026-11-08_20_rows.xlsx',
-    Gastroenterology: 'gastroenterology_case_dataset_2026-11-08.xlsx'
-};
+const SPECIALTY = 'Cardiology';
+const DATASET_FILE = 'cardiology_case_dataset_2026-11-08.xlsx';
 
 // Read the simple, unencrypted XLSX workbooks using Node's built-in ZIP and
 // deflate support, so the project does not need an extra runtime dependency.
@@ -85,9 +80,8 @@ function parseXlsxRows(filePath) {
     });
 }
 
-function getDatasetRows(specialty) {
-    const filename = DATASET_FILES[specialty];
-    if (!filename) throw new Error(`Unsupported specialty: ${specialty}`);
+function getDatasetRows() {
+    const filename = DATASET_FILE;
     const filepath = path.join(__dirname, filename);
     if (!fs.existsSync(filepath)) throw new Error(`Dataset file is missing: ${filename}`);
     const rows = parseXlsxRows(filepath);
@@ -98,7 +92,7 @@ function getDatasetRows(specialty) {
 }
 
 function getDatasetCase(specialty, supportLevel) {
-    const { rows, value } = getDatasetRows(specialty);
+    const { rows, value } = getDatasetRows();
     const eligible = rows.filter(candidate => value(candidate, 'Case ID') &&
         (!value(candidate, 'Difficulty') || value(candidate, 'Difficulty').toLowerCase() === String(supportLevel).toLowerCase()));
     if (!eligible.length) throw new Error(`No ${supportLevel} cases found for ${specialty}`);
@@ -231,7 +225,6 @@ app.get('/app.js', (req, res) => {
     res.status(404).send('app.js not found');
 });
 
-app.use(express.static(__dirname));
 app.use(express.static(path.join(__dirname, 'public')));
 
 async function checkOllamaStatus() {
@@ -355,7 +348,7 @@ const COMMON_SHORT_VALID = new Set([
 const IMPOSSIBLE_CLUSTERS = /(?:[bcdfghjklmnpqrstvwxz]{5,}|ffy|wyl|ylf|lfk|fke|ewi|wif|fk|kj|jhg|hgw|gwe|wef|fek|eku|kuw|uwf|wfe|ewk|wku|kuf|vj|jg|hk|fjh|fjy|yhf|pfw|vw|dfk|fkl|klj|ukg|kgi|gih|qwe|zxc|jkl|ghj|bnm|cvb|dfg|sdf|fgh|hjk|vbn|xcv|knaw|awrv|rvdl|vdlv|dlvf|zx|qx|vq|jq|kz|vx|wq|jz|bx|px|cx|dx|fx|gx|hx|kx|lx|mx|nx|rx|sx|tx|wx)/i;
 
 // Valid English/medical suffixes or roots for long words (9+ chars)
-const VALID_LONG_WORD_PATTERNS = /(?:tion|sion|ment|ness|able|ible|ical|ious|eous|less|ship|hood|ward|wise|like|itis|osis|emia|pathy|algia|ectomy|otomy|ostomy|scopy|gram|graph|logy|phobia|philia|megaly|rrhea|rrhage|pnea|pepsia|phasia|plegia|paresis|malacia|sclerosis|stenosis|trophy|plasia|genesis|lysis|stasis|spasm|cardia|thorax|abdomen|stomach|headache|migraine|pressure|breathing|shortness|dizziness|weakness|numbness|tingling|throbbing|stabbing|radiating|yesterday|morning|afternoon|evening|something|anything|everything|understand|comfortable|temperature|medication|prescription|infection|inflammation|diabetes|hypertension|cholesterol|depression|anxiety|psychiatric|neurological|cardiology|pulmonology|gastroenterology|sweetheart|beautiful|handsome|transgender)/i;
+const VALID_LONG_WORD_PATTERNS = /(?:tion|sion|ment|ness|able|ible|ical|ious|eous|less|ship|hood|ward|wise|like|itis|osis|emia|pathy|algia|ectomy|otomy|ostomy|scopy|gram|graph|logy|phobia|philia|megaly|rrhea|rrhage|pnea|pepsia|phasia|plegia|paresis|malacia|sclerosis|stenosis|trophy|plasia|genesis|lysis|stasis|spasm|cardia|thorax|abdomen|stomach|headache|migraine|pressure|breathing|shortness|dizziness|weakness|numbness|tingling|throbbing|stabbing|radiating|yesterday|morning|afternoon|evening|something|anything|everything|understand|comfortable|temperature|medication|prescription|infection|inflammation|diabetes|hypertension|cholesterol|depression|anxiety|psychiatric|neurological|sweetheart|beautiful|handsome|transgender)/i;
 
 function looksLikeKeyboardSmash(text) {
     if (!text || typeof text !== 'string') return true;
@@ -617,12 +610,14 @@ function didModelRoleFlipToDoctor(replyText) {
 
 app.get('/api/status', async (req, res) => {
     const status = await checkOllamaStatus();
-    res.json({ ...status, datasetSpecialties: Object.keys(DATASET_FILES).filter(specialty => fs.existsSync(path.join(__dirname, DATASET_FILES[specialty]))) });
+    const datasetSpecialties = fs.existsSync(path.join(__dirname, DATASET_FILE)) ? [SPECIALTY] : [];
+    res.json({ ...status, datasetSpecialties });
 });
 
-// 1. Select one case from the workbook for the chosen specialty.
+// 1. Select one Cardiology case at the requested support level.
 app.post('/api/start-session', async (req, res) => {
-    const { sessionId = 'default', specialty = 'Cardiology', supportLevel = 'Beginner' } = req.body;
+    const { sessionId = 'default', specialty = SPECIALTY, supportLevel = 'Beginner' } = req.body;
+    if (specialty !== SPECIALTY) return res.status(400).json({ error: 'Only Cardiology cases are available.' });
     await checkOllamaStatus();
     if (!OLLAMA_ONLINE) {
         return res.status(503).json({
@@ -630,7 +625,6 @@ app.post('/api/start-session', async (req, res) => {
         });
     }
     try {
-        if (!DATASET_FILES[specialty]) return res.status(400).json({ error: 'Choose a supported specialty.' });
         const caseData = await createPatientPresentation(getDatasetCase(specialty, supportLevel));
         sessions.set(sessionId, {
             caseData,

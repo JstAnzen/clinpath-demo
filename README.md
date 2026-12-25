@@ -1,6 +1,6 @@
 # ClinPath Clinical Reasoning Practice Demo
 
-A local clinical reasoning practice app using HTML, CSS, browser JavaScript, and Node.js. The server reads the selected case directly from one of the five specialty workbooks in this folder.
+A local clinical reasoning practice app using HTML, CSS, browser JavaScript, and Node.js. The server reads the selected case directly from the Cardiology workbook in this folder.
 
 ## Start the demo
 
@@ -24,18 +24,18 @@ The dataset case is selected locally by the Node server. MedGemma is used for si
 
 ## Dataset-backed workflow
 
-1. Start the app and choose a specialty and learner support level.
-2. When the learner starts the consultation, the server reads only that specialty's `.xlsx` workbook and selects one case matching the chosen difficulty.
+1. Start the app and choose a learner support level.
+2. When the learner starts the consultation, the server reads the Cardiology workbook and selects one case matching the chosen difficulty.
 3. The server loads that single case into the session.
 4. The selected case's name, age, symptom facts, negatives, vitals, answer key, and differentials are stored in the session. MedGemma writes a new patient opening and rewrites the expected-question topics in original wording.
 5. MedGemma roleplays the patient using that case history when the learner asks questions.
 6. At submission, MedGemma evaluates the learner's notes against the selected case's answer key and diagnosis.
 
-The browser does not receive the full workbook. The server returns the selected case's display fields and its case ID, source title, and review status. Dataset files must remain in this folder with their current filenames. All five files currently label their cases as draft and requiring clinician review; the app displays this status in the interview.
+The browser does not receive the full workbook. The server returns the selected case's display fields and its case ID, source title, and review status. Keep the Cardiology workbook in this folder with its current filename. The workbook labels its cases as drafts requiring clinician review; the app displays this status in the interview.
 
 ## What the demo includes
 
-- Five specialty workbooks: cardiology, neurology, psychiatry/psychology, pulmonology, and gastroenterology.
+- Cardiology cases drawn from the bundled workbook.
 - Beginner, Intermediate, and Advanced modes with different in-session support.
 - Dataset-backed patient simulations, with MedGemma responses when Ollama is running.
 - An editable observation notebook and final diagnosis/reasoning submission.
@@ -45,4 +45,4 @@ The browser does not receive the full workbook. The server returns the selected 
 
 ## Important demo limits
 
-The workbooks mark the cases as synthetic drafts requiring clinician review. MedGemma-generated patient dialogue and feedback can be inaccurate and should be reviewed by an educator before classroom use. This learning demo is not a real-world diagnostic or treatment tool.
+The Cardiology workbook marks the cases as synthetic drafts requiring clinician review. MedGemma-generated patient dialogue and feedback can be inaccurate and should be reviewed by an educator before classroom use. This learning demo is not a real-world diagnostic or treatment tool.
