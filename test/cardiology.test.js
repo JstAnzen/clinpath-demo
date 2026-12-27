@@ -1,0 +1,233 @@
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const { once } = require('node:events');
+const { test } = require('node:test');
+const details = require('../cardiology-case-details.json');
+
+test('all active Cardiology cases support a complete, case-grounded session', async t => {
+    const patientPrompts = [];
+    const gradingPrompts = [];
+    const model = http.createServer(async (req, res) => {
+        res.setHeader('Content-Type', 'application/json');
+        if (req.url === '/api/tags') {
+            return res.end(JSON.stringify({ models: [{ name: 'medgemma:latest' }] }));
+        }
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        const payload = JSON.parse(Buffer.concat(chunks));
+        let response = '';
+        if (payload.prompt.startsWith('Reply with the word ready')) {
+            response = 'ready';
+        } else if (payload.system?.includes('OSCE Examiner')) {
+            gradingPrompts.push(`${payload.system}\n${payload.prompt}`);
+            response = JSON.stringify({
+                rubricAreas: { historyStructureCoverage: { score: 3, evidenceId: 1 } }
+            });
+        } else if (payload.system?.includes('controller for a fictional clinical-history')) {
+            patientPrompts.push(payload.prompt);
+            response = JSON.stringify({
+                action: 'answer_patient',
+                category: 'medical_question',
+                factKeys: ['symptoms', 'pastHistory']
+            });
+        } else if (payload.prompt) {
+            patientPrompts.push(payload.prompt);
+            response = 'I can describe my symptoms and the medicines I take.';
+        }
+        res.end(JSON.stringify({ response }));
+    });
+    model.listen(0, '127.0.0.1');
+    await once(model, 'listening');
+    t.after(() => { model.closeAllConnections(); model.close(); });
+    process.env.OLLAMA_BASE_URL = `http://127.0.0.1:${model.address().port}`;
+    process.env.OLLAMA_MODEL = 'medgemma:latest';
+    process.env.OLLAMA_NUM_GPU = '0';
+
+    const app = require('../server');
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    const url = `http://127.0.0.1:${server.address().port}`;
+    const post = async (route, body, expected = 200) => {
+        const response = await fetch(`${url}/api/${route}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        const data = await response.json();
+        assert.equal(response.status, expected, `${route}: ${JSON.stringify(data)}`);
+        return data;
+    };
+    const status = await fetch(`${url}/api/status`).then(response => response.json());
+    assert.equal(status.availableCaseCount, 22);
+    assert.deepEqual(status.availableCasesByDifficulty, { Beginner: 6, Intermediate: 12, Advanced: 4 });
+    const protectedFiles = ['cardiology_case_dataset_2026-11-08.xlsx', 'cardiology-case-details.json'];
+    for (const file of protectedFiles) assert.equal((await fetch(`${url}/${file}`)).status, 404);
+
+    const canonical = new Map();
+    const firstVariants = new Map();
+    const grade = (sessionId, diagnosis) => post('evaluate', {
+        sessionId, diagnosis,
+        observations: 'I asked when the symptoms began and reviewed the examination and test findings.',
+        differentials: 'I considered whether a similar presentation could explain the findings.'
+    });
+
+    for (const [supportLevel, count] of Object.entries(status.availableCasesByDifficulty)) {
+        for (let index = 0; index < count; index++) {
+            const sessionId = `${supportLevel}-${index}`;
+            const { caseData } = await post('start-session', { sessionId, supportLevel });
+            const id = caseData.id;
+            const family = details[id];
+            const variantId = caseData.datasetMetadata.variantId;
+            const record = family.variants?.[variantId] || family;
+            assert.ok(record && !canonical.has(id), `Unexpected or repeated case: ${id}`);
+            assert.ok(record.symptoms && record.pastHistory && record.findings.exam, id);
+            assert.ok(!Object.hasOwn(caseData, 'diagnosis'));
+            assert.ok(!Object.hasOwn(caseData, 'investigations'));
+            assert.deepEqual(Object.keys(caseData.datasetMetadata), variantId
+                ? ['caseId', 'variantId', 'reviewStatus']
+                : ['caseId', 'reviewStatus']);
+            assert.match(caseData.datasetMetadata.reviewStatus, /draft/i);
+            if (variantId) {
+                assert.equal(variantId, `${id}-A`);
+                firstVariants.set(id, { patient: caseData.patient, opening: caseData.opening });
+            }
+            if (family.variants) {
+                assert.equal(caseData.patient, `${record.patient.name}, ${record.patient.age}-year-old adult`);
+                assert.equal(caseData.opening, record.patient.opening);
+                assert.deepEqual(caseData.vitals, record.vitals);
+                assert.ok(!JSON.stringify(caseData).includes(record.pastHistory));
+            }
+            assert.equal(caseData.investigationOptions.length, Object.keys(record.findings).length);
+            if (supportLevel === 'Beginner') {
+                assert.deepEqual(caseData.guidedQuestions, family.questions);
+                assert.ok(caseData.guidedQuestions.length >= 3);
+            } else {
+                assert.deepEqual(caseData.guidedQuestions, []);
+            }
+            if (supportLevel === 'Intermediate') {
+                const hint = await post('hint', { sessionId });
+                assert.equal(hint.hintsUsed, 1);
+                assert.equal(hint.hint, family.questions[0]);
+            }
+            if (supportLevel === 'Advanced') await post('hint', { sessionId }, 403);
+            if (id === 'CARD-022') assert.match(caseData.vitals.bp, /188\/96.*164\/90/);
+
+            if (record.findings.repeatTroponin) {
+                await post('investigations', { sessionId, investigation: 'repeatTroponin' }, 409);
+            }
+            for (const { id: investigation } of caseData.investigationOptions) {
+                const { result } = await post('investigations', { sessionId, investigation });
+                assert.equal(result, record.findings[investigation], id);
+            }
+            const unavailable = ['echo', 'ecg', 'bloodCultures'].find(key => !Object.hasOwn(record.findings, key));
+            await post('investigations', { sessionId, investigation: unavailable }, 400);
+
+            const beforeTurn = patientPrompts.length;
+            const turn = await post('patient', { sessionId, message: 'What are your symptoms and regular medicines?' });
+            assert.equal(turn.agent.action, 'answer_patient', id);
+            for (const prompt of patientPrompts.slice(beforeTurn)) {
+                assert.match(prompt, /pastHistory/);
+                assert.doesNotMatch(prompt, /Not documented/i, id);
+                for (const finding of Object.values(record.findings)) assert.ok(!prompt.includes(finding), id);
+            }
+            const report = await grade(sessionId, family.aliases[0]);
+            assert.equal(report.diagnosisCorrect, true, `${id} alias: ${family.aliases[0]}`);
+            assert.equal(report.datasetMetadata.variantId, variantId);
+            assert.equal(report.scores.finalConclusion, 5, id);
+            assert.equal(report.rubricAreas.historyStructureCoverage.score, 3, id);
+            assert.equal(report.rubricAreas.historyStructureCoverage.exampleFromInterview, 'What are your symptoms and regular medicines?');
+            assert.match(report.datasetMetadata.sourceDate, /^\d{4}-\d{2}-\d{2}$/, id);
+            assert.match(report.datasetMetadata.sourceUrl, /^https:\/\//, id);
+            if (id === 'CARD-021') assert.equal(report.datasetMetadata.sourceDate, '2026-09-08');
+            assert.ok(gradingPrompts.at(-1).includes(record.findings.exam), id);
+            canonical.set(id, report.definitiveDiagnosis.split('>').pop().trim());
+        }
+    }
+    assert.equal(canonical.size, 22);
+    assert.equal(firstVariants.size, 22);
+    assert.doesNotMatch(details['CARD-018'].findings.echo, /primary mitral regurgitation/i);
+    assert.doesNotMatch(details['CARD-025'].findings.echo, /secundum ASD|atrial septal defect/i);
+
+    for (const [supportLevel, count] of Object.entries(status.availableCasesByDifficulty)) {
+        for (let index = 0; index < count; index++) {
+            const sessionId = `canonical-${supportLevel}-${index}`;
+            const { caseData } = await post('start-session', { sessionId, supportLevel });
+            if (firstVariants.has(caseData.id)) {
+                const original = firstVariants.get(caseData.id);
+                const variantId = caseData.datasetMetadata.variantId;
+                assert.equal(variantId, `${caseData.id}-B`);
+                assert.notEqual(caseData.patient, original.patient);
+                assert.notEqual(caseData.opening, original.opening);
+                assert.match(caseData.datasetMetadata.reviewStatus, /draft/i);
+                const variant = details[caseData.id].variants?.[variantId];
+                if (variant) assert.equal(caseData.opening, variant.patient.opening);
+            }
+            const report = await grade(sessionId, canonical.get(caseData.id));
+            assert.equal(report.diagnosisCorrect, true, caseData.id);
+            assert.equal(report.datasetMetadata.variantId, `${caseData.id}-B`);
+            assert.match(report.datasetMetadata.sourceUrl, /^https:\/\//);
+        }
+    }
+
+    const previousVariants = { 'CARD-001': 'CARD-001-A' };
+    let checkedRepeatPatient = false;
+    for (let index = 0; index < status.availableCasesByDifficulty.Beginner; index++) {
+        const sessionId = `repeat-patient-${index}`;
+        const { caseData } = await post('start-session', { sessionId, supportLevel: 'Beginner', previousVariants });
+        if (caseData.id !== 'CARD-001') continue;
+
+        const family = details['CARD-001'];
+        const variant = family.variants['CARD-001-B'];
+        assert.equal(caseData.datasetMetadata.variantId, 'CARD-001-B');
+        assert.equal(caseData.opening, variant.patient.opening);
+        assert.deepEqual(caseData.vitals, variant.vitals);
+        const { result } = await post('investigations', { sessionId, investigation: 'ecg' });
+        assert.equal(result, variant.findings.ecg);
+
+        const beforeTurn = patientPrompts.length;
+        await post('patient', { sessionId, message: 'What are your symptoms and regular medicines?' });
+        const prompts = patientPrompts.slice(beforeTurn).join('\n');
+        assert.ok(prompts.includes(variant.additionalHistory.medications));
+        assert.ok(prompts.includes(variant.patient.occupation));
+        assert.ok(!prompts.includes(family.variants['CARD-001-A'].pastHistory));
+
+        const report = await grade(sessionId, canonical.get(caseData.id));
+        assert.equal(report.diagnosisCorrect, true);
+        assert.equal(report.datasetMetadata.variantId, 'CARD-001-B');
+        assert.ok(gradingPrompts.at(-1).includes(variant.additionalHistory.medications));
+        assert.ok(gradingPrompts.at(-1).includes(variant.assessmentFocus));
+        assert.ok(!gradingPrompts.at(-1).includes(family.variants['CARD-001-A'].pastHistory));
+        checkedRepeatPatient = true;
+    }
+    assert.ok(checkedRepeatPatient, 'Missing repeat encounter for CARD-001');
+
+    const wrongDiagnoses = {
+        Beginner: { 'CARD-002': 'NSTEMI' },
+        Intermediate: { 'CARD-003': 'STEMI', 'CARD-023': 'Hypertensive crisis' }
+    };
+    for (const [supportLevel, targets] of Object.entries(wrongDiagnoses)) {
+        const checked = new Set();
+        for (let index = 0; index < status.availableCasesByDifficulty[supportLevel]; index++) {
+            const sessionId = `${supportLevel}-wrong-${index}`;
+            const { caseData } = await post('start-session', { sessionId, supportLevel });
+            const wrongDiagnosis = targets[caseData.id];
+            if (!wrongDiagnosis) continue;
+            assert.equal((await grade(sessionId, wrongDiagnosis)).diagnosisCorrect, false, caseData.id);
+            checked.add(caseData.id);
+        }
+        assert.deepEqual(checked, new Set(Object.keys(targets)));
+    }
+
+    const sessionId = 'expired-interview';
+    const { caseData } = await post('start-session', { sessionId, supportLevel: 'Beginner' });
+    const expires = Date.now() + 31 * 60_000;
+    const clock = t.mock.method(Date, 'now', () => expires);
+    try {
+        await post('patient', { sessionId, message: 'What medicines do you take?' }, 408);
+        await post('investigations', { sessionId, investigation: 'exam' }, 408);
+        assert.equal((await grade(sessionId, canonical.get(caseData.id))).diagnosisCorrect, true);
+    } finally {
+        clock.mock.restore();
+    }
+});

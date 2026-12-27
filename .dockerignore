@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!server.js
+!index.html
+!app.js
+!styles.css
+!cardiology_case_dataset_2026-11-08.xlsx
+!cardiology-case-details.json

@@ -1,0 +1,306 @@
+{
+  "CARD-001": {
+    "questions": ["What brings the pressure on?", "How long does it take to ease when you stop?", "Has it ever happened at rest?", "What health conditions and medicines do you have?"],
+    "aliases": ["chronic stable angina", "stable exertional angina", "chronic coronary syndrome with stable angina"],
+    "variants": {
+      "CARD-001-A": {
+        "patient": {
+          "name": "Aarav Mehta",
+          "age": 57,
+          "opening": "I feel pressure in my chest when I walk uphill, and it settles when I stop."
+        },
+        "onset": "3 months; brief, reproducible episodes with exertion",
+        "symptoms": "Central chest pressure after brisk walking or climbing stairs, sometimes spreading to the left shoulder. It lasts about five minutes and settles with rest.",
+        "negatives": "No pain at rest, prolonged episodes, fainting, fever, or pain related to breathing or position.",
+        "pastHistory": "Has treated hypertension and high cholesterol. Takes amlodipine and atorvastatin. Former smoker. No previous heart attack or coronary procedure.",
+        "vitals": {
+          "bp": "136/82 mmHg",
+          "hr": "76 bpm",
+          "rr": "15/min",
+          "temp": "36.8 °C (fictional)",
+          "spo2": "98% room air"
+        },
+        "findings": {
+          "exam": "Comfortable at rest. Heart sounds are regular with no audible murmur. Lungs are clear.",
+          "ecg": "Resting ECG obtained while pain-free. Sinus rhythm with no acute ST-segment changes."
+        }
+      },
+      "CARD-001-B": {
+        "patient": {
+          "name": "Daniel Reed",
+          "age": 54,
+          "sex": "male",
+          "occupation": "bank accountant",
+          "opening": "Doctor, for the past three months, I get a tight, heavy feeling in the middle of my chest whenever I walk briskly or climb the stairs to my office."
+        },
+        "onset": "Gradual onset three months ago, with episodes during exertion.",
+        "symptoms": "Central squeezing chest heaviness after two flights of stairs or walking uphill. It sometimes spreads to the left shoulder, with mild breathlessness. Episodes last three to five minutes and settle fully with rest. Rates the discomfort 5 out of 10.",
+        "negatives": "No pain at rest, sweating, nausea, palpitations, fainting, breathlessness when lying flat, or leg swelling.",
+        "pastHistory": "Has had hypertension for six years and high cholesterol for two. Quit smoking two years ago after smoking ten cigarettes a day for twenty years. Generally sedentary.",
+        "additionalHistory": {
+          "medications": "Takes amlodipine 5 mg once daily. Stopped atorvastatin six months ago because he felt fine.",
+          "allergies": "No known drug allergies.",
+          "familyHistory": "Father had a heart attack at age 58."
+        },
+        "assessmentFocus": "Consider whether the learner explored current medication use, why the patient stopped atorvastatin, and family history. Assess how respectfully the learner followed up if non-adherence came up in the interview.",
+        "vitals": {
+          "bp": "142/88 mmHg",
+          "hr": "76 bpm, regular",
+          "rr": "16/min",
+          "temp": "98.4 °F",
+          "spo2": "99% room air"
+        },
+        "findings": {
+          "exam": "BMI 28.4 kg/m². No pallor, cyanosis, clubbing, pedal oedema, or raised JVP. Normal heart sounds without murmurs or gallop. Lungs clear. Abdomen soft and non-tender.",
+          "ecg": "Normal sinus rhythm at 74 bpm with no ST-T changes."
+        }
+      }
+    }
+  },
+  "CARD-002": {
+    "symptoms": "Persistent central pressure spreading to the jaw and left arm, with sweating and nausea.",
+    "negatives": "No pain changing with breathing or position and no tearing pain through to the back.",
+    "pastHistory": "Has hypertension and type 2 diabetes, treated with lisinopril and metformin. Currently smokes. No previous coronary procedure.",
+    "questions": ["When did the pressure start, and has it eased at all?", "Where does it spread?", "What else did you notice when it started?", "Do you have any heart conditions or take any regular medicines?"],
+    "aliases": ["inferior STEMI", "inferior wall STEMI", "acute inferior STEMI", "acute STEMI", "ST-elevation MI", "ST-segment elevation MI", "ST-elevation myocardial infarction", "ST-segment elevation myocardial infarction", "acute inferior ST-elevation myocardial infarction", "acute inferior wall STEMI"],
+    "findings": {
+      "exam": "Pale and sweating. No reproducible chest-wall tenderness. Lungs are clear.",
+      "ecg": "ST elevation in leads II, III, and aVF.",
+      "troponin": "Presentation sample collected. Initial high-sensitivity troponin result is pending."
+    }
+  },
+  "CARD-003": {
+    "symptoms": "Heavy chest pressure at rest, spreading to the right arm, with nausea.",
+    "negatives": "No pain related to breathing or position and no fever.",
+    "pastHistory": "Has hypertension and high cholesterol, treated with amlodipine and atorvastatin. Former smoker. No prior diagnosed coronary disease or coronary intervention.",
+    "questions": ["What were you doing when the pressure began?", "Where does it spread, and what else do you feel?", "Have you had coronary disease or similar pain before?"],
+    "aliases": ["acute NSTEMI", "non-ST-elevation MI", "non-ST-segment elevation MI", "non-ST-elevation myocardial infarction", "non-ST-segment elevation myocardial infarction"],
+    "findings": {
+      "exam": "Appears uncomfortable. No reproducible chest-wall tenderness. Lung fields are clear.",
+      "ecg": "Lateral ST depression and T-wave inversion without persistent ST elevation.",
+      "troponin": "At presentation (0 hours), hs-cTnI 34 ng/L. This simulated laboratory uses an upper reference limit of 20 ng/L.",
+      "repeatTroponin": "Two hours after the presentation sample, hs-cTnI 91 ng/L, up from 34 ng/L. The simulated upper reference limit is 20 ng/L."
+    }
+  },
+  "CARD-004": {
+    "symptoms": "Central chest pressure has become more frequent and lasts longer. The latest episode occurred at rest.",
+    "negatives": "No fever or pain with breathing.",
+    "pastHistory": "Previously had predictable exertional chest discomfort. Has hypertension and high cholesterol. Takes amlodipine and atorvastatin and reports taking both regularly.",
+    "questions": ["How has the frequency or duration changed?", "What were you doing when the latest episode began?", "What heart problems or similar episodes have you had before?"],
+    "aliases": ["crescendo angina", "unstable coronary angina"],
+    "findings": {
+      "exam": "No reproducible chest-wall tenderness. Lungs are clear.",
+      "ecg": "Nonspecific ST-T changes without persistent ST elevation.",
+      "troponin": "At presentation (0 hours), hs-cTnI 6 ng/L. This simulated laboratory uses an upper reference limit of 20 ng/L.",
+      "repeatTroponin": "Two hours after the presentation sample, hs-cTnI 7 ng/L, compared with 6 ng/L initially. Both are below the simulated upper reference limit of 20 ng/L."
+    }
+  },
+  "CARD-005": {
+    "symptoms": "Increasing breathlessness on exertion, breathlessness lying flat, waking at night short of breath, and ankle swelling.",
+    "negatives": "No fever, one-sided leg swelling, or sudden pain with breathing.",
+    "pastHistory": "Had a heart attack three years ago. Has hypertension and takes lisinopril and atorvastatin. Has gained about 3 kg in the last month and was not previously prescribed a diuretic.",
+    "questions": ["How far can you walk before stopping?", "How many pillows do you need, and do you wake up breathless?", "Have your weight or ankle swelling changed?"],
+    "aliases": ["systolic heart failure", "heart failure with reduced EF", "heart failure with reduced left ventricular ejection fraction"],
+    "findings": {
+      "exam": "Raised jugular venous pressure, bibasal crackles, and bilateral pitting ankle edema.",
+      "echo": "Left ventricular ejection fraction is 30%."
+    }
+  },
+  "CARD-006": {
+    "symptoms": "Gradually increasing breathlessness on usual walks and ankle swelling toward evening.",
+    "negatives": "No fever, wheeze, acute chest pain, or waking at night short of breath.",
+    "pastHistory": "Has longstanding hypertension and type 2 diabetes. Takes amlodipine and metformin. No known atrial fibrillation or prior heart attack.",
+    "questions": ["How has your walking distance changed?", "When does the swelling get worse?", "Do you have high blood pressure, diabetes, or a history of an irregular heartbeat?"],
+    "aliases": ["heart failure with preserved EF", "heart failure with preserved left ventricular ejection fraction"],
+    "findings": {
+      "exam": "Mild bilateral dependent ankle edema. Lungs are clear at rest.",
+      "echo": "LVEF 60%, with concentric LV hypertrophy and left atrial enlargement. Elevated estimated LV filling pressure. No major valvular lesion.",
+      "natriureticPeptide": "NT-proBNP is 680 pg/mL and is reported as elevated in this simulated case."
+    }
+  },
+  "CARD-007": {
+    "symptoms": "Intermittent racing, irregular heartbeat since this morning, now ongoing, with fatigue.",
+    "negatives": "No fainting, sudden focal weakness, fever, or ongoing chest pressure.",
+    "pastHistory": "Has hypertension and takes amlodipine. No prior arrhythmia, thyroid disorder, stroke, or major bleeding. Drinks alcohol occasionally and reports no recent stimulant use.",
+    "questions": ["Does the heartbeat feel regular or irregular?", "When did this spell begin, and have you had it before?", "Have you fainted, felt breathless, or noticed sudden weakness?", "Do you take medicines or use alcohol or stimulants?"],
+    "aliases": ["AF", "AFib", "atrial fibrillation with rapid ventricular response", "AF with RVR"],
+    "findings": {
+      "exam": "Pulse is rapid and irregularly irregular. No focal neurologic deficit on brief examination.",
+      "ecg": "No distinct P waves. Irregularly irregular ventricular rhythm at about 128 bpm."
+    }
+  },
+  "CARD-008": {
+    "symptoms": "A suddenly fast, regular heartbeat accompanied by mild lightheadedness.",
+    "negatives": "No fainting, chest pain, or fever.",
+    "pastHistory": "Has hypertension and takes losartan. No prior stroke, known structural heart disease, or similar diagnosed arrhythmia.",
+    "questions": ["Did the fast heartbeat begin suddenly?", "Does it feel regular and has it stopped at any point?", "Do you have known heart disease or a history of stroke?"],
+    "aliases": ["atrial flutter", "typical flutter", "typical atrial flutter with 2:1 conduction"],
+    "findings": {
+      "exam": "Rapid regular pulse. No signs of pulmonary congestion.",
+      "ecg": "Regular ventricular rate near 150 bpm. Sawtooth atrial activity is most evident in the inferior leads, with an atrial rate near 300 bpm."
+    }
+  },
+  "CARD-009": {
+    "symptoms": "Episodes of abrupt, regular palpitations that usually stop just as abruptly, with mild lightheadedness. The current episode is still ongoing.",
+    "negatives": "No fainting, chest pain, or breathlessness at rest.",
+    "pastHistory": "Similar brief episodes have occurred over two years. No known structural heart disease or regular medication. A previous resting ECG between episodes did not capture the rhythm. No clear trigger or stimulant use.",
+    "questions": ["How quickly do the episodes start and stop?", "How long do the usual attacks last, and is this one still happening?", "Has an ECG ever been recorded during an episode?"],
+    "aliases": ["AV nodal reentrant tachycardia", "atrioventricular nodal reentrant tachycardia", "atrioventricular nodal re-entrant tachycardia"],
+    "findings": {
+      "exam": "Rapid regular pulse. Alert and able to speak normally.",
+      "ecg": "ECG during symptoms shows a regular narrow-complex tachycardia at 188 bpm, with P waves not clearly visible."
+    }
+  },
+  "CARD-010": {
+    "symptoms": "Brief skipped beats followed by a stronger beat, mainly at night. No sustained run of rapid beats.",
+    "negatives": "No fainting, exertional chest pain, or sustained breathlessness.",
+    "pastHistory": "No known cardiomyopathy or family history of sudden death. No regular medication. Drinks several cups of coffee most days.",
+    "questions": ["Is it one skipped beat or a longer spell of racing?", "How often does it happen, and do caffeine or exercise affect it?", "Have you ever fainted or had a family member die suddenly?"],
+    "aliases": ["PVC", "premature ventricular complex", "premature ventricular contraction", "premature ventricular contractions", "ventricular ectopy"],
+    "findings": {
+      "exam": "An occasional premature beat is felt. The pulse is otherwise regular.",
+      "ecg": "Occasional premature wide QRS complexes without a preceding P wave, followed by a compensatory pause."
+    }
+  },
+  "CARD-011": {
+    "symptoms": "Sudden, ongoing rapid heartbeat and a feeling of nearly passing out.",
+    "negatives": "No fever, stimulant use, or new focal neurologic symptoms.",
+    "pastHistory": "Had a myocardial infarction several years ago. Takes metoprolol and atorvastatin. No known stimulant exposure or recent medication change.",
+    "questions": ["When did the fast heartbeat begin?", "Did you actually faint or feel as though you might?", "Have you had a heart attack or another significant heart condition?"],
+    "aliases": ["monomorphic ventricular tachycardia", "sustained monomorphic VT", "monomorphic VT"],
+    "findings": {
+      "exam": "Alert but lightheaded. Pulse is rapid and regular.",
+      "ecg": "Regular wide-complex tachycardia at 168 bpm, with AV dissociation and a capture beat."
+    }
+  },
+  "CARD-012": {
+    "onset": "Fatigue for one month. Two near-fainting spells this week, followed by one brief loss of consciousness today.",
+    "symptoms": "Increasing fatigue, lightheadedness with activity, and a brief blackout after standing today. Recovered quickly.",
+    "negatives": "No chest pain, fever, focal neurologic symptoms, or medication overdose.",
+    "pastHistory": "Has hypertension treated with losartan. No recent medication changes, beta blocker use, or known conduction disorder.",
+    "questions": ["Did you lose consciousness this time or only feel faint?", "How many episodes have you had, and how long have you felt tired?", "What medications do you take, and have any changed recently?"],
+    "aliases": ["complete heart block", "complete AV block", "third-degree heart block", "third-degree AV block", "third-degree atrioventricular block"],
+    "findings": {
+      "exam": "Pulse is slow and regular at 32 bpm. Patient is alert after the event.",
+      "ecg": "Regular atrial activity is dissociated from a slow, regular ventricular escape rhythm at 32 bpm."
+    }
+  },
+  "CARD-013": {
+    "symptoms": "Exertional lightheadedness and intermittent breathlessness, including a near-faint during a sprint.",
+    "negatives": "No fever, recent viral illness, or breathlessness at rest.",
+    "pastHistory": "An uncle died suddenly at age 39. No longstanding hypertension and no regular medication.",
+    "questions": ["What were you doing when you nearly fainted?", "Do you get breathless or have chest discomfort during exercise?", "Has anyone in your family had a heart condition or died suddenly?"],
+    "aliases": ["HOCM", "obstructive hypertrophic cardiomyopathy", "hypertrophic obstructive cardiomyopathy"],
+    "findings": {
+      "exam": "Harsh systolic murmur that increases with the Valsalva maneuver.",
+      "echo": "Asymmetric septal hypertrophy and dynamic left ventricular outflow obstruction."
+    }
+  },
+  "CARD-017": {
+    "symptoms": "Progressive breathlessness and lightheadedness when walking uphill, including an episode of nearly fainting on exertion.",
+    "negatives": "No fever, pain with breathing, or lightheadedness at rest.",
+    "pastHistory": "Has hypertension treated with losartan. No known rheumatic fever or prior valve procedure.",
+    "questions": ["How has your walking tolerance changed?", "Have you nearly fainted or had chest pressure during exercise?", "Have you ever been told you have a heart murmur or valve problem?"],
+    "aliases": ["severe aortic stenosis", "aortic valve stenosis", "severe aortic valve stenosis"],
+    "findings": {
+      "exam": "Crescendo-decrescendo systolic murmur at the right upper sternal border, radiating to both carotids.",
+      "echo": "Calcified aortic valve. Valve area 0.7 cm² and mean gradient 45 mmHg."
+    }
+  },
+  "CARD-018": {
+    "symptoms": "Progressively increasing breathlessness on stairs and intermittent palpitations.",
+    "negatives": "No fever, recent bloodstream infection, or chest-wall pain.",
+    "pastHistory": "Has no known rheumatic fever or previous endocarditis. No prior valve procedure and no regular cardiac medication.",
+    "questions": ["What activity brings on the breathlessness?", "Do you become breathless lying flat or wake up short of breath?", "Have you previously had a valve problem or a serious infection?"],
+    "aliases": ["mitral regurgitation", "severe mitral regurgitation", "severe primary mitral regurgitation", "degenerative mitral regurgitation"],
+    "findings": {
+      "exam": "Apical holosystolic murmur radiating to the axilla.",
+      "echo": "Flail posterior mitral leaflet with a severe eccentric systolic jet into the left atrium and left atrial enlargement. No significant aortic stenosis."
+    }
+  },
+  "CARD-019": {
+    "symptoms": "Sharp central chest pain that worsens on deep inspiration and lying flat and improves when leaning forward.",
+    "negatives": "No reproducible exertional pressure or one-sided leg swelling.",
+    "pastHistory": "Had a flu-like illness before the chest pain. No prior episodes, kidney disease, or regular cardiac medication.",
+    "questions": ["How does breathing or changing position affect the pain?", "Were you sick or feverish before the pain began?", "Have you experienced anything like this before?"],
+    "aliases": ["pericarditis"],
+    "findings": {
+      "exam": "Pericardial friction rub is audible.",
+      "ecg": "Widespread concave ST elevation and PR depression, without localized reciprocal ST depression.",
+      "troponin": "High-sensitivity troponin is not elevated in the supplied result."
+    }
+  },
+  "CARD-020": {
+    "symptoms": "Rapidly worsening breathlessness and weakness, including at rest and while lying down.",
+    "negatives": "No unilateral leg swelling or sudden focal weakness.",
+    "pastHistory": "No recent cardiac procedure, known malignancy, advanced kidney disease, or known prior pericardial problem. No regular anticoagulant.",
+    "questions": ["How quickly has your breathing deteriorated?", "Have you felt faint or weak?", "Have you had a recent procedure, infection, kidney problem, or malignancy?"],
+    "aliases": ["pericardial tamponade", "tamponade"],
+    "findings": {
+      "exam": "Tachycardia, hypotension, raised jugular venous pressure, muffled heart sounds, and pulsus paradoxus of 14 mmHg. No diffuse crackles.",
+      "echo": "Pericardial effusion with right-sided chamber collapse."
+    }
+  },
+  "CARD-021": {
+    "symptoms": "Persistent fever and malaise, with evening chills for almost a week.",
+    "negatives": "No new focal weakness or speech changes.",
+    "pastHistory": "No prosthetic valve, recent skin or vascular procedure, or injection drug use. No regular antibiotics. No known previous infective endocarditis.",
+    "questions": ["When did the fever and chills start?", "Have you had a valve problem, procedure, or recent infection?", "Have you noticed any new weakness, speech changes, or skin findings?"],
+    "aliases": ["endocarditis", "bacterial endocarditis", "staphylococcus aureus infective endocarditis", "native valve infective endocarditis"],
+    "sourceDate": "2026-09-08",
+    "sourceUrl": "https://professional.heart.org/en/science-news/infective-endocarditis-diagnosis-antibiotic-therapy-and-management/top-things-to-know",
+    "findings": {
+      "exam": "Elevated temperature, new apical systolic murmur, and splinter hemorrhages. No focal neurologic deficit.",
+      "bloodCultures": "Two blood culture sets positive for Staphylococcus aureus.",
+      "echo": "Mobile mass on the mitral valve, consistent with a vegetation."
+    }
+  },
+  "CARD-022": {
+    "symptoms": "Abrupt, severe chest pain spreading between the shoulder blades and maximal at onset.",
+    "negatives": "No fever, pain isolated to breathing, fainting, or new weakness.",
+    "pastHistory": "Has longstanding hypertension and takes amlodipine inconsistently. No known connective-tissue disorder or family history of aortic disease.",
+    "questions": ["Was the pain maximal as soon as it began?", "Where did the pain travel?", "Have you noticed fainting or new weakness, and do you have a history of hypertension?"],
+    "aliases": ["Stanford type A aortic dissection", "acute Stanford type A aortic dissection", "acute type A aortic dissection", "ascending aortic dissection"],
+    "findings": {
+      "exam": "Right-arm BP 188/96 mmHg and left-arm BP 164/90 mmHg.",
+      "ctAngiography": "Intimal flap involving the ascending aorta."
+    }
+  },
+  "CARD-023": {
+    "symptoms": "Severe breathlessness and a pounding headache that worsened over several hours.",
+    "negatives": "No tearing back pain, fever, one-sided leg swelling, or new focal weakness.",
+    "pastHistory": "Has longstanding hypertension. Usually takes amlodipine but ran out three days ago. No known prior heart failure. No new stimulant or decongestant use.",
+    "questions": ["When did the breathlessness and headache begin?", "Have you missed any blood-pressure medication?", "Have you noticed chest pain, vision changes, or weakness?"],
+    "aliases": ["hypertensive emergency with pulmonary edema", "hypertensive emergency with acute pulmonary edema"],
+    "findings": {
+      "exam": "Repeat BP 224/126 mmHg. SpO₂ 88% on room air with diffuse crackles.",
+      "chestXray": "Bilateral airspace opacities consistent with acute pulmonary edema."
+    }
+  },
+  "CARD-024": {
+    "symptoms": "Chest discomfort, fatigue, and racing heartbeats after a flu-like illness. The cardiac symptoms have been present for two days.",
+    "negatives": "No exertional-only pain, stimulant use, or fainting.",
+    "pastHistory": "Flu-like illness began about ten days ago. No known coronary disease, toxin exposure, or new medication.",
+    "questions": ["When did the viral symptoms start, and when did the chest symptoms follow?", "Have you had palpitations, fainting, or new breathlessness?", "Have you started any medication or used any stimulants?"],
+    "aliases": ["myocarditis", "acute post-viral myocarditis", "post-viral myocarditis"],
+    "findings": {
+      "exam": "Patient is alert. No crackles or peripheral edema are documented.",
+      "troponin": "Troponin is elevated.",
+      "ventricularFunction": "Mild global LV dysfunction, with LVEF 48%. No significant pericardial effusion.",
+      "cardiacMri": "Myocardial edema with a nonischemic pattern of subepicardial enhancement.",
+      "coronaryEvaluation": "Coronary imaging shows no obstructive coronary disease."
+    }
+  },
+  "CARD-025": {
+    "symptoms": "Mild exertional breathlessness progressing over a year, with occasional skipped beats.",
+    "negatives": "No blue lips, fever, or breathlessness at rest.",
+    "pastHistory": "No known congenital heart condition, unexplained stroke, or prior cardiac surgery. No regular cardiac medication.",
+    "questions": ["How has your exercise tolerance changed?", "Do you have palpitations or fainting?", "Has anyone previously mentioned a murmur or a congenital heart condition?"],
+    "aliases": ["secundum atrial septal defect", "ostium secundum atrial septal defect", "ostium secundum ASD"],
+    "findings": {
+      "exam": "Fixed split S2 and systolic flow murmur at the upper left sternal border. No cyanosis.",
+      "ecg": "Incomplete right bundle-branch block.",
+      "echo": "Interatrial communication in the fossa ovalis region, with left-to-right flow and right ventricular enlargement. No significant left-sided valve lesion."
+    }
+  }
+}

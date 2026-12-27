@@ -1,11 +1,12 @@
 const SESSION_ID = 'clinpath-' + Math.random().toString(36).substring(2, 9);
 const STORAGE_KEY = 'clinpath_ai_progress_v5';
+const PATIENT_VARIANTS_KEY = 'clinpath_last_patient_variants';
 
-let selectedSpecialty = 'Cardiology';
 let selectedSupportLevel = 'Beginner';
 let activeGuidedQuestions = [];
 let datasetCasesAvailable = false;
 let availableCasesByDifficulty = {};
+let encounterVersion = 0;
 
 // Views
 const setupView = document.getElementById('setupView');
@@ -22,7 +23,6 @@ const aiStatusDot = document.getElementById('aiStatusDot');
 const statusText = document.getElementById('statusText');
 
 // Setup Elements
-const specialtyListContainer = document.getElementById('specialtyListContainer');
 const supportLevelList = document.getElementById('supportLevelList');
 const startConsultationBtn = document.getElementById('startConsultationBtn');
 
@@ -56,6 +56,12 @@ const observationsInput = document.getElementById('observationsInput');
 const differentialsInput = document.getElementById('differentialsInput');
 const diagnosisInput = document.getElementById('diagnosisInput');
 const submitConsultationBtn = document.getElementById('submitConsultationBtn');
+const investigationPanel = document.getElementById('investigationsPanel');
+const investigationForm = document.getElementById('investigationForm');
+const investigationSelect = document.getElementById('investigationSelect');
+const requestInvestigationBtn = document.getElementById('requestInvestigationBtn');
+const investigationStatus = document.getElementById('investigationStatus');
+const investigationResults = document.getElementById('investigationResults');
 
 window.addEventListener('DOMContentLoaded', async () => {
   localStorage.removeItem('clinpath_learning_record_v2');
@@ -65,28 +71,27 @@ window.addEventListener('DOMContentLoaded', async () => {
   bindEvents();
 });
 
-async function checkAiConnection(specialty = selectedSpecialty) {
+async function checkAiConnection() {
   startConsultationBtn.disabled = true;
   try {
-    const res = await fetch(`/api/status?specialty=${encodeURIComponent(specialty)}`);
+    const res = await fetch('/api/status');
     const data = await res.json();
-    if (data.datasetSpecialty && data.datasetSpecialty !== selectedSpecialty) return;
     availableCasesByDifficulty = data.availableCasesByDifficulty || {};
     updateCaseReadiness();
     if (data.online) {
       aiStatusPill.classList.remove('offline');
       aiStatusDot.classList.remove('offline');
-      statusText.textContent = `AI Connected · ${data.model} · ${data.availableCaseCount || 0} ${selectedSpecialty} cases`;
+      statusText.textContent = `AI Connected · ${data.model} · ${data.availableCaseCount || 0} Cardiology cases`;
     } else {
       aiStatusPill.classList.add('offline');
       aiStatusDot.classList.add('offline');
-      statusText.textContent = `AI Disconnected · ${data.availableCaseCount || 0} ${selectedSpecialty} cases · Run Ollama`;
+      statusText.textContent = `AI Disconnected · ${data.availableCaseCount || 0} Cardiology cases · Run Ollama`;
     }
   } catch (err) {
     aiStatusPill.classList.add('offline');
     aiStatusDot.classList.add('offline');
     statusText.textContent = 'AI Disconnected';
-    document.getElementById('caseReadinessMessage').textContent = `Could not check the ${specialty} dataset status.`;
+    document.getElementById('caseReadinessMessage').textContent = 'Could not check the Cardiology dataset status.';
   }
 }
 
@@ -96,13 +101,13 @@ function updateCaseReadiness() {
   datasetCasesAvailable = levelCount > 0;
   startConsultationBtn.disabled = !datasetCasesAvailable;
   startConsultationBtn.textContent = datasetCasesAvailable
-    ? `📂 Start ${selectedSpecialty} case →`
+    ? `📂 Start Cardiology case →`
     : 'No complete cases at this level';
   const message = totalAvailable === 0
-    ? `No complete ${selectedSpecialty} cases are available. Check the workbook for missing case, source, or review-status fields.`
+    ? `No complete Cardiology cases are available. Check the workbook for missing case, source, or review-status fields.`
     : datasetCasesAvailable
-      ? `${levelCount} ${selectedSupportLevel} ${selectedSpecialty} case(s) available. Sessions rotate through these cases before repeating; check each case’s review status before practice.`
-      : `No complete ${selectedSupportLevel} ${selectedSpecialty} cases are available. Choose another support level.`;
+      ? `${levelCount} ${selectedSupportLevel} Cardiology case(s) available. Sessions rotate through these cases before repeating; check each case’s review status before practice.`
+      : `No complete ${selectedSupportLevel} Cardiology cases are available. Choose another support level.`;
   document.getElementById('caseReadinessMessage').textContent = message;
 }
 
@@ -140,16 +145,6 @@ function bindEvents() {
   document.getElementById('continuePracticeCard').addEventListener('click', () => showView('setup'));
   backToSetupBtn.addEventListener('click', () => showView('setup'));
 
-  specialtyListContainer.querySelectorAll('.radio-card').forEach(card => {
-    card.addEventListener('click', () => {
-      selectedSpecialty = card.dataset.specialty;
-      specialtyListContainer.querySelectorAll('.radio-card').forEach(c => c.classList.remove('selected'));
-      card.classList.add('selected');
-      card.querySelector('input').checked = true;
-      checkAiConnection(selectedSpecialty);
-    });
-  });
-
   supportLevelList.querySelectorAll('.radio-card').forEach(card => {
     card.addEventListener('click', () => {
       selectedSupportLevel = card.dataset.level;
@@ -162,16 +157,22 @@ function bindEvents() {
 
   startConsultationBtn.addEventListener('click', async () => {
     startConsultationBtn.disabled = true;
-    startConsultationBtn.textContent = `⏳ Loading a ${selectedSpecialty} dataset case...`;
+    startConsultationBtn.textContent = '⏳ Loading the Cardiology case...';
 
     try {
+      let previousVariants = {};
+      try {
+        previousVariants = JSON.parse(localStorage.getItem(PATIENT_VARIANTS_KEY)) || {};
+      } catch {
+        // The server also rotates variants when browser storage is unavailable.
+      }
       const res = await fetch('/api/start-session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           sessionId: SESSION_ID,
-          specialty: selectedSpecialty,
-          supportLevel: selectedSupportLevel
+          supportLevel: selectedSupportLevel,
+          previousVariants
         })
       });
 
@@ -182,12 +183,20 @@ function bindEvents() {
       }
       await checkAiConnection();
       launchInterviewWorkspace(data);
+      const { caseId, variantId } = data.caseData.datasetMetadata || {};
+      if (variantId) {
+        try {
+          localStorage.setItem(PATIENT_VARIANTS_KEY, JSON.stringify({ ...previousVariants, [caseId]: variantId }));
+        } catch {
+          // The current interview can continue without saving the variant.
+        }
+      }
     } catch (err) {
       alert('Could not reach local server. Ensure node server.js and Ollama are running.');
     } finally {
       startConsultationBtn.disabled = !datasetCasesAvailable;
       startConsultationBtn.textContent = datasetCasesAvailable
-        ? `📂 Start ${selectedSpecialty} case →`
+        ? `📂 Start Cardiology case →`
         : 'No complete cases at this level';
     }
   });
@@ -228,6 +237,45 @@ function bindEvents() {
   });
 
   submitConsultationBtn.addEventListener('click', submitAndEvaluate);
+  investigationForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const investigation = investigationSelect.value;
+    const version = encounterVersion;
+    investigationSelect.disabled = true;
+    requestInvestigationBtn.disabled = true;
+    investigationStatus.textContent = '';
+
+    try {
+      const res = await fetch('/api/investigations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: SESSION_ID, investigation })
+      });
+      const data = await res.json();
+      if (version !== encounterVersion) return;
+      if (!res.ok) {
+        investigationStatus.textContent = data.error || 'Could not request the result.';
+        return;
+      }
+
+      const group = document.createElement('div');
+      const label = document.createElement('dt');
+      const result = document.createElement('dd');
+      label.textContent = data.label;
+      result.textContent = data.result || 'No result is documented for this case.';
+      group.append(label, result);
+      investigationResults.append(group);
+      investigationSelect.selectedOptions[0].disabled = true;
+      investigationSelect.selectedIndex = 0;
+    } catch {
+      if (version === encounterVersion) investigationStatus.textContent = 'Could not request the result. Try again.';
+    } finally {
+      if (version === encounterVersion) {
+        investigationSelect.disabled = false;
+        requestInvestigationBtn.disabled = !Array.from(investigationSelect.options).some(option => !option.disabled);
+      }
+    }
+  });
 
   document.getElementById('reviewNewCaseBtn').addEventListener('click', () => showView('setup'));
   document.getElementById('reviewToProgressBtn').addEventListener('click', () => showView('progress'));
@@ -241,6 +289,16 @@ function bindEvents() {
 
 function launchInterviewWorkspace(data) {
   const c = data.caseData;
+  encounterVersion += 1;
+  const investigationOptions = c.investigationOptions || [];
+  const placeholder = new Option('Select an investigation', '', true, true);
+  placeholder.disabled = true;
+  investigationSelect.replaceChildren(placeholder, ...investigationOptions.map(({ id, label }) => new Option(label, id)));
+  investigationSelect.disabled = false;
+  investigationResults.replaceChildren();
+  investigationStatus.textContent = '';
+  investigationPanel.classList.toggle('hidden', investigationOptions.length === 0);
+  requestInvestigationBtn.disabled = investigationOptions.length === 0;
   questionsCountBadge.textContent = '0 valid questions · 0/30 turns';
 
   activeDeptBadge.textContent = c.departmentTag;
@@ -251,10 +309,8 @@ function launchInterviewWorkspace(data) {
   const reviewStatus = metadata.reviewStatus || 'Review status unavailable';
   datasetNotice.textContent = [
     metadata.caseId ? `Case ${metadata.caseId}` : '',
-    /^approved$/i.test(reviewStatus) ? `Review status: ${reviewStatus}` : `PROTOTYPE DRAFT · Educator approval not recorded · ${reviewStatus}`,
-    metadata.sourceDateMissing ? 'Source date missing · flagged for follow-up' : '',
-    metadata.reviewer ? `Reviewer: ${metadata.reviewer}${metadata.reviewerQualification ? ` (${metadata.reviewerQualification})` : ''}` : '',
-    metadata.sourceTitle ? `Source: ${metadata.sourceTitle}` : ''
+    metadata.variantId ? `Patient variant ${metadata.variantId}` : '',
+    /^approved$/i.test(reviewStatus) ? `Review status: ${reviewStatus}` : `PROTOTYPE DRAFT · Educator approval not recorded · ${reviewStatus}`
   ].filter(Boolean).join(' · ');
 
   const levelLabels = {
@@ -401,6 +457,8 @@ async function submitAndEvaluate() {
     saveEncounterToProgress(report);
     renderConsultationReview(report);
     showView('review');
+  } catch {
+    alert('Could not receive the consultation review. Your notes are still here. Try submitting again.');
   } finally {
     submitConsultationBtn.disabled = false;
     submitConsultationBtn.textContent = 'Complete consultation & generate MedGemma review';
@@ -461,6 +519,7 @@ function renderConsultationReview(r) {
   const statusLabel = source.reviewStatus || 'Review status unavailable';
   document.getElementById('reviewCaseStatus').textContent = [
     source.caseId ? `Case ${source.caseId}` : '',
+    source.variantId ? `Patient variant ${source.variantId}` : '',
     /^approved$/i.test(statusLabel) ? `Review status: ${statusLabel}` : `UNREVIEWED PROTOTYPE CASE · ${statusLabel}`,
     source.reviewer ? `Reviewer: ${source.reviewer}${source.reviewerQualification ? ` (${source.reviewerQualification})` : ''}` : ''
   ].filter(Boolean).join(' · ');

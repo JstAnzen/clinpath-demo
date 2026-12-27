@@ -410,6 +410,43 @@ button:disabled {
     font-weight: 700;
 }
 
+.investigations-panel {
+    border-bottom: 1px solid var(--border-light);
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+}
+
+.investigations-panel h3 {
+    margin: 0 0 8px;
+}
+
+.investigation-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.investigation-controls select {
+    flex: 1 1 170px;
+    min-width: 0;
+    padding: 8px;
+    font: inherit;
+}
+
+.investigations-panel dl,
+.investigations-panel dd {
+    margin: 0;
+}
+
+.investigations-panel dt {
+    font-weight: 600;
+}
+
+.investigations-panel dl > div {
+    margin-top: 8px;
+}
+
 .vitals-strip {
     display: flex;
     gap: 12px;
