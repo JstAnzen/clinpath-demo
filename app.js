@@ -18,6 +18,7 @@ let encounterVersion = 0;
 let interviewEnded = false;
 let sessionStartedAt = 0;
 let sessionTimerId = null;
+let allRubricExpanded = false;
 
 // Views
 const setupView = document.getElementById('setupView');
@@ -37,6 +38,7 @@ const statusText = document.getElementById('statusText');
 const setupNoticeBanner = document.getElementById('setupNoticeBanner');
 const supportLevelList = document.getElementById('supportLevelList');
 const startConsultationBtn = document.getElementById('startConsultationBtn');
+const startBtnLabel = document.getElementById('startBtnLabel');
 
 // Interview Elements
 const activeDeptBadge = document.getElementById('activeDeptBadge');
@@ -44,6 +46,7 @@ const activeCaseTitle = document.getElementById('activeCaseTitle');
 const activePatientPersona = document.getElementById('activePatientPersona');
 const activeSupportBadge = document.getElementById('activeSupportBadge');
 const sessionTimerBadge = document.getElementById('sessionTimerBadge');
+const sessionTimerText = document.getElementById('sessionTimerText');
 const backToSetupBtn = document.getElementById('backToSetupBtn');
 
 const vBp = document.getElementById('vBp');
@@ -76,6 +79,7 @@ const investigationSelect = document.getElementById('investigationSelect');
 const requestInvestigationBtn = document.getElementById('requestInvestigationBtn');
 const investigationStatus = document.getElementById('investigationStatus');
 const investigationResults = document.getElementById('investigationResults');
+const toggleAllRubricBtn = document.getElementById('toggleAllRubricBtn');
 
 window.addEventListener('DOMContentLoaded', async () => {
   localStorage.removeItem('clinpath_learning_record_v2');
@@ -127,14 +131,14 @@ function startSessionTimer(version) {
     }
     const remainingMs = Math.max(0, SESSION_DURATION_MS - (Date.now() - sessionStartedAt));
     const totalSec = Math.ceil(remainingMs / 1000);
-    const mins = Math.floor(totalSec / 60);
+    const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
     const secs = String(totalSec % 60).padStart(2, '0');
-    sessionTimerBadge.textContent = remainingMs > 0 ? `${mins}:${secs} left` : 'Time up';
+    sessionTimerText.textContent = remainingMs > 0 ? `${mins}:${secs}` : '00:00';
     sessionTimerBadge.classList.toggle('timer-warn', remainingMs <= 5 * 60 * 1000);
     if (remainingMs <= 0) {
       stopSessionTimer();
       if (!interviewEnded) {
-        lockInterviewInputs('The 30-minute interview limit has been reached. You can still complete and submit your Clinical Reasoning Record.');
+        lockInterviewInputs('The 30-minute interview limit has been reached. You can still finish and submit your Clinical Reasoning Record.');
       }
     }
   };
@@ -149,6 +153,8 @@ async function checkAiConnection() {
     const data = await res.json();
     availableCasesByDifficulty = data.availableCasesByDifficulty || {};
     aiOnline = Boolean(data.online);
+    const total = data.availableCaseCount || 0;
+    document.getElementById('heroCaseTotal').textContent = `${total} cases`;
     document.getElementById('countBeginner').textContent = availableCasesByDifficulty.Beginner ?? 0;
     document.getElementById('countIntermediate').textContent = availableCasesByDifficulty.Intermediate ?? 0;
     document.getElementById('countAdvanced').textContent = availableCasesByDifficulty.Advanced ?? 0;
@@ -156,18 +162,18 @@ async function checkAiConnection() {
     if (aiOnline) {
       aiStatusPill.classList.remove('offline');
       aiStatusDot.classList.remove('offline');
-      statusText.textContent = `AI Connected · ${data.model} · ${data.availableCaseCount || 0} Cardiology cases`;
+      statusText.textContent = `${data.model} · Online`;
       setNotice(setupNoticeBanner, '');
     } else {
       aiStatusPill.classList.add('offline');
       aiStatusDot.classList.add('offline');
-      statusText.textContent = `AI Disconnected · ${data.availableCaseCount || 0} Cardiology cases · Retry`;
+      statusText.textContent = 'AI Offline · Retry';
     }
   } catch {
     aiOnline = false;
     aiStatusPill.classList.add('offline');
     aiStatusDot.classList.add('offline');
-    statusText.textContent = 'AI Disconnected · Retry';
+    statusText.textContent = 'Server Offline · Retry';
     document.getElementById('caseReadinessMessage').textContent = 'Could not reach the local ClinPath server. Ensure node server.js is running.';
     updateCaseReadiness();
   }
@@ -179,17 +185,17 @@ function updateCaseReadiness() {
   datasetCasesAvailable = levelCount > 0;
   startConsultationBtn.disabled = !datasetCasesAvailable || !aiOnline;
   if (!datasetCasesAvailable) {
-    startConsultationBtn.textContent = 'No complete cases at this level';
+    startBtnLabel.textContent = 'No complete cases at this level';
   } else if (!aiOnline) {
-    startConsultationBtn.textContent = 'Start Ollama to begin practice';
+    startBtnLabel.textContent = 'Start Ollama to Begin Practice';
   } else {
-    startConsultationBtn.textContent = '📂 Start Cardiology case →';
+    startBtnLabel.textContent = `Begin ${selectedSupportLevel} Case`;
   }
   const message = totalAvailable === 0
-    ? 'No complete Cardiology cases are available. Check the workbook for missing case, source, or review-status fields.'
+    ? 'No complete Cardiology cases are available. Check the dataset workbook for missing required fields.'
     : datasetCasesAvailable
-      ? `${levelCount} ${selectedSupportLevel} Cardiology case(s) available. Sessions rotate through all cases and A/B variants before repeating.`
-      : `No complete ${selectedSupportLevel} Cardiology cases are available. Choose another support level.`;
+      ? `${levelCount} ${selectedSupportLevel} Cardiology cases ready. Cases rotate automatically so encounters do not repeat back-to-back.`
+      : `No complete ${selectedSupportLevel} Cardiology cases are available. Choose another consultation mode.`;
   document.getElementById('caseReadinessMessage').textContent = message;
 }
 
@@ -244,7 +250,7 @@ function bindEvents() {
   startConsultationBtn.addEventListener('click', async () => {
     setNotice(setupNoticeBanner, '');
     startConsultationBtn.disabled = true;
-    startConsultationBtn.textContent = '⏳ Loading the Cardiology case...';
+    startBtnLabel.textContent = 'Preparing Cardiology case...';
 
     try {
       activeSessionId = createSessionId();
@@ -252,7 +258,7 @@ function bindEvents() {
       try {
         previousVariants = JSON.parse(localStorage.getItem(PATIENT_VARIANTS_KEY)) || {};
       } catch {
-        // The server also rotates variants when browser storage is unavailable.
+        // Server also rotates variants when browser storage is unavailable.
       }
       const res = await fetch('/api/start-session', {
         method: 'POST',
@@ -277,11 +283,11 @@ function bindEvents() {
         try {
           localStorage.setItem(PATIENT_VARIANTS_KEY, JSON.stringify({ ...previousVariants, [caseId]: variantId }));
         } catch {
-          // The current interview can continue without saving the variant.
+          // Current interview can continue without persisting the variant.
         }
       }
     } catch {
-      setNotice(setupNoticeBanner, 'Could not reach local server. Ensure node server.js and Ollama are running.');
+      setNotice(setupNoticeBanner, 'Could not reach the local server. Ensure node server.js and Ollama are running.');
     } finally {
       updateCaseReadiness();
     }
@@ -316,7 +322,7 @@ function bindEvents() {
       appendAgentStep(data.agent);
       const note = document.createElement('div');
       note.className = 'hint-note';
-      note.textContent = `Clue ${data.hintsUsed}: ${data.hint}`;
+      note.textContent = `Hint ${data.hintsUsed}: ${data.hint}`;
       hintsListContainer.appendChild(note);
 
       const left = data.maxHints - data.hintsUsed;
@@ -328,6 +334,7 @@ function bindEvents() {
   });
 
   submitConsultationBtn.addEventListener('click', submitAndEvaluate);
+
   investigationForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (interviewEnded) return;
@@ -371,6 +378,16 @@ function bindEvents() {
     }
   });
 
+  toggleAllRubricBtn.addEventListener('click', () => {
+    allRubricExpanded = !allRubricExpanded;
+    document.querySelectorAll('#rubricFeedbackGrid .rubric-item').forEach(item => {
+      item.classList.toggle('open', allRubricExpanded);
+      const trigger = item.querySelector('.rubric-item-trigger');
+      if (trigger) trigger.setAttribute('aria-expanded', String(allRubricExpanded));
+    });
+    toggleAllRubricBtn.textContent = allRubricExpanded ? 'Collapse all' : 'Expand all';
+  });
+
   document.getElementById('reviewNewCaseBtn').addEventListener('click', () => showView('setup'));
   document.getElementById('reviewToProgressBtn').addEventListener('click', () => showView('progress'));
 
@@ -388,7 +405,7 @@ function launchInterviewWorkspace(data) {
   setNotice(evaluationStatusMessage, '');
 
   const investigationOptions = c.investigationOptions || [];
-  const placeholder = new Option('Select an investigation', '', true, true);
+  const placeholder = new Option('Select exam or investigation...', '', true, true);
   placeholder.disabled = true;
   investigationSelect.replaceChildren(placeholder, ...investigationOptions.map(({ id, label }) => new Option(label, id)));
   investigationSelect.disabled = false;
@@ -396,14 +413,14 @@ function launchInterviewWorkspace(data) {
   investigationStatus.textContent = '';
   investigationPanel.classList.toggle('hidden', investigationOptions.length === 0);
   requestInvestigationBtn.disabled = investigationOptions.length === 0;
-  questionsCountBadge.textContent = `0 valid questions · 0/${SESSION_MAX_TURNS} turns`;
+  questionsCountBadge.textContent = `0 valid · 0/${SESSION_MAX_TURNS} turns`;
 
   chatQuestionInput.disabled = false;
   chatQuestionInput.value = '';
   sendQuestionBtn.disabled = false;
-  sendQuestionBtn.textContent = 'Ask patient';
+  sendQuestionBtn.textContent = 'Ask';
   submitConsultationBtn.disabled = false;
-  submitConsultationBtn.textContent = 'Complete consultation & generate MedGemma review';
+  submitConsultationBtn.textContent = 'Complete Consultation & Generate Review';
 
   activeDeptBadge.textContent = c.departmentTag;
   activeCaseTitle.textContent = c.title;
@@ -413,13 +430,13 @@ function launchInterviewWorkspace(data) {
   const reviewStatus = metadata.reviewStatus || 'Review status unavailable';
   datasetNotice.textContent = [
     metadata.caseId ? `Case ${metadata.caseId}` : '',
-    metadata.variantId ? `Patient variant ${metadata.variantId}` : '',
-    /^approved$/i.test(reviewStatus) ? `Review status: ${reviewStatus}` : `PROTOTYPE DRAFT · Educator approval not recorded · ${reviewStatus}`
+    metadata.variantId ? `Variant ${metadata.variantId}` : '',
+    /^approved$/i.test(reviewStatus) ? `Review status: ${reviewStatus}` : `Prototype draft · Educator review required`
   ].filter(Boolean).join(' · ');
 
   const levelLabels = {
     Beginner: 'Beginner · Guided learning',
-    Intermediate: 'Intermediate · Hint based',
+    Intermediate: 'Intermediate · On-demand hints',
     Advanced: 'Advanced · Independent reasoning'
   };
   activeSupportBadge.textContent = levelLabels[data.supportLevel] || data.supportLevel;
@@ -430,13 +447,13 @@ function launchInterviewWorkspace(data) {
   vTemp.textContent = c.vitals.temp;
   vSpo2.textContent = c.vitals.spo2;
 
-  chatMessages.innerHTML = '';
-  hintsListContainer.innerHTML = '';
+  chatMessages.replaceChildren();
+  hintsListContainer.replaceChildren();
   observationsInput.value = '';
   differentialsInput.value = '';
   diagnosisInput.value = '';
 
-  appendChatBubble('patient', c.opening);
+  appendChatBubble('patient', c.opening, 'Patient · Opening Statement');
 
   guidedQuestionsBox.classList.add('hidden');
   hintSupportBox.classList.add('hidden');
@@ -459,9 +476,12 @@ function launchInterviewWorkspace(data) {
 }
 
 function renderGuidedQuestionChips() {
-  guidedQuestionsChips.innerHTML = '';
+  guidedQuestionsChips.replaceChildren();
   if (activeGuidedQuestions.length === 0) {
-    guidedQuestionsChips.innerHTML = `<span class="muted-small">All starter guided questions used. Now type your own clinical follow-up questions below to earn up to ${RUBRIC_SCALE_MAX}/${RUBRIC_SCALE_MAX} History Taking credit!</span>`;
+    const note = document.createElement('span');
+    note.className = 'muted-small';
+    note.textContent = `Starter questions complete — ask your own follow-ups below for up to ${RUBRIC_SCALE_MAX}/${RUBRIC_SCALE_MAX} History Taking credit.`;
+    guidedQuestionsChips.appendChild(note);
     return;
   }
 
@@ -470,7 +490,7 @@ function renderGuidedQuestionChips() {
     btn.type = 'button';
     btn.className = 'guided-chip-btn';
     btn.disabled = interviewEnded;
-    btn.textContent = `→ "${qText}"`;
+    btn.textContent = `"${qText}"`;
     btn.addEventListener('click', async () => {
       if (interviewEnded) return;
       activeGuidedQuestions.splice(index, 1);
@@ -481,37 +501,62 @@ function renderGuidedQuestionChips() {
   });
 }
 
-function appendChatBubble(role, text) {
-  const div = document.createElement('div');
-  div.className = `chat-bubble ${role}`;
-  div.textContent = text;
-  chatMessages.appendChild(div);
+function appendChatBubble(role, text, customSpeaker) {
+  const entry = document.createElement('div');
+  entry.className = `chat-entry ${role}`;
+
+  const speaker = document.createElement('span');
+  speaker.className = 'chat-speaker';
+  const defaultSpeakers = { patient: 'Patient', doctor: 'Clinician', coach: 'Clinical Tutor' };
+  speaker.textContent = customSpeaker || defaultSpeakers[role] || role;
+
+  const bubble = document.createElement('div');
+  bubble.className = `chat-bubble ${role}`;
+  bubble.textContent = text;
+
+  entry.append(speaker, bubble);
+  chatMessages.appendChild(entry);
   chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function appendTypingIndicator() {
+  const wrap = document.createElement('div');
+  wrap.className = 'typing-indicator';
+  const dots = document.createElement('span');
+  dots.className = 'typing-dots';
+  dots.append(document.createElement('span'), document.createElement('span'), document.createElement('span'));
+  const label = document.createElement('span');
+  label.textContent = 'Patient is responding...';
+  wrap.append(dots, label);
+  chatMessages.appendChild(wrap);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+  return wrap;
 }
 
 function appendAgentStep(agent) {
   if (!agent) return;
   const labels = {
-    answer_patient: 'Answered using selected case facts',
-    ask_clarifying_question: 'Asked you to clarify',
-    offer_optional_hint: 'Offered a hint',
-    prompt_summary: 'Prompted a findings summary',
-    request_provisional_assessment: 'Requested your provisional assessment',
-    end_interview: 'Ready for your assessment',
+    answer_patient: 'Grounded in case facts',
+    ask_clarifying_question: 'Clarification requested',
+    offer_optional_hint: 'Optional hint provided',
+    prompt_summary: 'Summary prompted',
+    request_provisional_assessment: 'Assessment requested',
+    end_interview: 'Interview concluded',
     safety_redirect: 'Safety redirect'
   };
   const note = document.createElement('div');
   note.className = 'agent-step-note';
-  note.textContent = `Tutor action · ${labels[agent.action] || agent.action} (${agent.step || 1}/${agent.maxSteps || 3} step${(agent.maxSteps || 3) === 1 ? '' : 's'}): ${agent.reason || 'Selected the next bounded action.'}`;
+  note.textContent = `${labels[agent.action] || agent.action} · ${agent.reason || 'Bounded tutor step'}`;
   chatMessages.appendChild(note);
 }
 
 async function sendQuestionToPatient(questionText, isGuided) {
   const version = encounterVersion;
   appendChatBubble('doctor', questionText);
+  const typingNode = appendTypingIndicator();
 
   sendQuestionBtn.disabled = true;
-  sendQuestionBtn.textContent = 'MedGemma thinking...';
+  sendQuestionBtn.textContent = '…';
 
   try {
     const res = await fetch('/api/patient', {
@@ -524,6 +569,7 @@ async function sendQuestionToPatient(questionText, isGuided) {
       })
     });
     const data = await res.json();
+    typingNode.remove();
     if (version !== encounterVersion) return;
     if (!res.ok) {
       appendChatBubble('coach', data.error || 'Error communicating with local AI.');
@@ -536,17 +582,18 @@ async function sendQuestionToPatient(questionText, isGuided) {
     appendAgentStep(data.agent);
     appendChatBubble(data.replyRole || 'patient', data.reply);
     const turns = data.learnerTurnCount || 0;
-    questionsCountBadge.textContent = `${data.validQuestionsCount || 0} valid question(s) · ${turns}/${SESSION_MAX_TURNS} turns`;
+    questionsCountBadge.textContent = `${data.validQuestionsCount || 0} valid · ${turns}/${SESSION_MAX_TURNS} turns`;
     if (data.agent?.action === 'end_interview' || turns >= SESSION_MAX_TURNS) {
       lockInterviewInputs();
     }
   } catch {
+    typingNode.remove();
     if (version === encounterVersion) {
       appendChatBubble('coach', 'Connection error with local MedGemma.');
     }
   } finally {
     if (version === encounterVersion) {
-      sendQuestionBtn.textContent = 'Ask patient';
+      sendQuestionBtn.textContent = 'Ask';
       if (!interviewEnded) {
         sendQuestionBtn.disabled = false;
         chatQuestionInput.focus();
@@ -567,7 +614,7 @@ async function submitAndEvaluate() {
 
   const version = encounterVersion;
   submitConsultationBtn.disabled = true;
-  submitConsultationBtn.textContent = '⏳ MedGemma is generating your Consultation Review...';
+  submitConsultationBtn.textContent = 'Generating OSCE Consultation Review...';
 
   try {
     const res = await fetch('/api/evaluate', {
@@ -592,12 +639,12 @@ async function submitAndEvaluate() {
     showView('review');
   } catch {
     if (version === encounterVersion) {
-      setNotice(evaluationStatusMessage, 'Could not receive the consultation review. Your notes are still here—try submitting again.');
+      setNotice(evaluationStatusMessage, 'Could not receive the consultation review. Your notes are still here — try submitting again.');
     }
   } finally {
     if (version === encounterVersion) {
       submitConsultationBtn.disabled = false;
-      submitConsultationBtn.textContent = 'Complete consultation & generate MedGemma review';
+      submitConsultationBtn.textContent = 'Complete Consultation & Generate Review';
     }
   }
 }
@@ -626,15 +673,14 @@ function renderConsultationReview(r) {
   if (r.diagnosisCorrect) {
     vbox.classList.add('correct');
     vpill.classList.add('correct');
-    vpill.textContent = 'VERIFIED DIAGNOSTIC FORMULATION';
+    vpill.textContent = 'Verified Diagnostic Formulation';
   } else {
     vbox.classList.remove('correct');
     vpill.classList.remove('correct');
-    vpill.textContent = 'INCORRECT DIAGNOSTIC FORMULATION';
+    vpill.textContent = 'Diagnostic Formulation Needs Revision';
   }
 
-  document.getElementById('reviewDefinitiveDiagnosis').textContent =
-    `Definitive Diagnosis: ${r.definitiveDiagnosis}`;
+  document.getElementById('reviewDefinitiveDiagnosis').textContent = r.definitiveDiagnosis;
   document.getElementById('reviewSubmittedImpression').textContent = r.submittedImpression;
   document.getElementById('reviewClinicalSituation').textContent = r.clinicalSituation;
 
@@ -647,22 +693,23 @@ function renderConsultationReview(r) {
     link.href = source.sourceUrl;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    link.textContent = 'Open source';
+    link.textContent = 'Open reference';
     sourceNode.append(document.createTextNode(source.sourceTitle ? ' · ' : ''), link);
   }
   sourceNode.append(document.createTextNode(source.sourceDate
-    ? ` · Source date: ${source.sourceDate}`
-    : ' · Source date not provided; flagged for follow-up'));
+    ? ` · ${source.sourceDate}`
+    : ' · Source date flagged for follow-up'));
+
   const statusLabel = source.reviewStatus || 'Review status unavailable';
   document.getElementById('reviewCaseStatus').textContent = [
     source.caseId ? `Case ${source.caseId}` : '',
-    source.variantId ? `Patient variant ${source.variantId}` : '',
-    /^approved$/i.test(statusLabel) ? `Review status: ${statusLabel}` : `UNREVIEWED PROTOTYPE CASE · ${statusLabel}`,
+    source.variantId ? `Variant ${source.variantId}` : '',
+    /^approved$/i.test(statusLabel) ? `Review status: ${statusLabel}` : `Unreviewed prototype draft · ${statusLabel}`,
     source.reviewer ? `Reviewer: ${source.reviewer}${source.reviewerQualification ? ` (${source.reviewerQualification})` : ''}` : ''
   ].filter(Boolean).join(' · ');
 
   const anchorsList = document.getElementById('reviewAnchorsList');
-  anchorsList.innerHTML = '';
+  anchorsList.replaceChildren();
   r.anchors.forEach(a => {
     const li = document.createElement('li');
     li.textContent = a;
@@ -670,7 +717,7 @@ function renderConsultationReview(r) {
   });
 
   const ruleOutsList = document.getElementById('reviewRuleOutsList');
-  ruleOutsList.innerHTML = '';
+  ruleOutsList.replaceChildren();
   r.ruleOuts.forEach(ro => {
     const li = document.createElement('li');
     const strong = document.createElement('strong');
@@ -689,39 +736,95 @@ function renderConsultationReview(r) {
     ['independenceAndHints', 'Independence and hint use']
   ];
   const areas = r.rubricAreas || {};
+
   const pillsRow = document.getElementById('competencyPillsRow');
   pillsRow.innerHTML = areaDefs
     .map(([key, label]) => {
       const score = areas[key]?.score;
-      const shown = Number.isInteger(score) ? `${score}/${RUBRIC_SCALE_MAX}` : 'Not enough evidence';
-      return `<div class="comp-pill"><strong>${shown}</strong> ${label}</div>`;
+      const shown = Number.isInteger(score) ? `${score}/${RUBRIC_SCALE_MAX}` : '—';
+      return `<div class="comp-pill"><strong>${shown}</strong><span>${label}</span></div>`;
     })
     .join('');
 
+  allRubricExpanded = false;
+  toggleAllRubricBtn.textContent = 'Expand all';
+
   const rubricGrid = document.getElementById('rubricFeedbackGrid');
   rubricGrid.replaceChildren();
+
+  let openedFirst = false;
   for (const [key, label] of areaDefs) {
     const area = areas[key] || {};
-    const card = document.createElement('article');
-    card.className = 'rubric-area-card';
-    const heading = document.createElement('h3');
-    const scoreText = Number.isInteger(area.score) ? `${area.score}/${RUBRIC_SCALE_MAX}` : 'Not enough evidence';
-    heading.textContent = `${label} · ${scoreText}`;
-    card.appendChild(heading);
+    const hasScore = Number.isInteger(area.score);
+    const pct = hasScore ? Math.round((area.score / RUBRIC_SCALE_MAX) * 100) : 0;
+    const scoreText = hasScore ? `${area.score} / ${RUBRIC_SCALE_MAX}` : 'Not enough evidence';
+
+    const item = document.createElement('article');
+    item.className = 'rubric-item';
+    const shouldOpen = !openedFirst && hasScore;
+    if (shouldOpen) {
+      item.classList.add('open');
+      openedFirst = true;
+    }
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'rubric-item-trigger';
+    trigger.setAttribute('aria-expanded', String(shouldOpen));
+
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'rubric-item-title';
+    titleSpan.textContent = label;
+
+    const bar = document.createElement('span');
+    bar.className = 'rubric-mini-bar';
+    const fill = document.createElement('span');
+    fill.className = 'rubric-mini-fill';
+    fill.style.width = `${pct}%`;
+    bar.appendChild(fill);
+
+    const scoreSpan = document.createElement('span');
+    scoreSpan.className = hasScore ? 'rubric-item-score' : 'rubric-item-score no-evidence';
+    scoreSpan.textContent = scoreText;
+
+    const chevron = document.createElement('span');
+    chevron.className = 'rubric-chevron';
+    chevron.setAttribute('aria-hidden', 'true');
+    chevron.textContent = '▾';
+
+    trigger.append(titleSpan, bar, scoreSpan, chevron);
+    trigger.addEventListener('click', () => {
+      const next = !item.classList.contains('open');
+      item.classList.toggle('open', next);
+      trigger.setAttribute('aria-expanded', String(next));
+    });
+
+    const body = document.createElement('div');
+    body.className = 'rubric-item-body';
+
+    const quoteField = document.createElement('p');
+    quoteField.className = 'rubric-detail-field rubric-quote';
+    const qLabel = document.createElement('strong');
+    qLabel.textContent = 'Verified Interview Evidence';
+    quoteField.append(qLabel, document.createTextNode(area.exampleFromInterview || 'Not enough verifiable evidence in this session.'));
+    body.appendChild(quoteField);
+
     const fields = [
-      ['What you did well', area.whatWentWell],
-      ['What was missed', area.missed],
-      ['Interview example', area.exampleFromInterview],
-      ['Next-case suggestion', area.actionableSuggestion]
+      ['Strength', area.whatWentWell],
+      ['Gap Identified', area.missed],
+      ['Next-Case Focus', area.actionableSuggestion]
     ];
     fields.forEach(([fieldLabel, value]) => {
       const p = document.createElement('p');
+      p.className = 'rubric-detail-field';
       const strong = document.createElement('strong');
-      strong.textContent = `${fieldLabel}: `;
+      strong.textContent = fieldLabel;
       p.append(strong, document.createTextNode(value || 'Not enough evidence in this session.'));
-      card.appendChild(p);
+      body.appendChild(p);
     });
-    rubricGrid.appendChild(card);
+
+    item.append(trigger, body);
+    rubricGrid.appendChild(item);
   }
 
   document.getElementById('fbWhatWell').textContent = r.whatYouDidWell;
@@ -775,10 +878,10 @@ function renderProgressDashboard() {
 
   if (advRecords.length > 0) {
     const avgInd = averageScore(advRecords, 'independentApplication');
-    document.getElementById('kpiIndependenceIndex').textContent = avgInd === null ? 'Not enough evidence' : `${avgInd.toFixed(1)} / ${RUBRIC_SCALE_MAX}`;
+    document.getElementById('kpiIndependenceIndex').textContent = avgInd === null ? '—' : `${avgInd.toFixed(1)} / ${RUBRIC_SCALE_MAX}`;
     document.getElementById('advancedTrajectoryBox').textContent = avgInd === null
-      ? `Completed ${advRecords.length} Advanced session(s), but there is not enough evidence to average independence scores.`
-      : `Completed ${advRecords.length} Advanced session(s) with an average independent reasoning indicator of ${avgInd.toFixed(1)} / ${RUBRIC_SCALE_MAX}.`;
+      ? `Completed ${advRecords.length} Advanced session(s), but there is not enough verifiable evidence to average independence scores yet.`
+      : `Completed ${advRecords.length} Advanced session(s) with a mean independent reasoning score of ${avgInd.toFixed(1)} / ${RUBRIC_SCALE_MAX}.`;
   } else {
     document.getElementById('kpiIndependenceIndex').textContent = '—';
     document.getElementById('advancedTrajectoryBox').textContent =
@@ -786,9 +889,9 @@ function renderProgressDashboard() {
   }
 
   const levels = [
-    { key: 'Beginner', sub: 'Guided suggestions' },
-    { key: 'Intermediate', sub: 'Optional clues' },
-    { key: 'Advanced', sub: 'Independent practice' }
+    { key: 'Beginner', sub: 'Guided questions' },
+    { key: 'Intermediate', sub: 'On-demand hints' },
+    { key: 'Advanced', sub: 'Unassisted' }
   ];
 
   const levelGrid = document.getElementById('levelBreakdownGrid');
@@ -798,12 +901,14 @@ function renderProgressDashboard() {
       const count = subset.length;
       if (count === 0) {
         return `
-          <div class="kpi-card">
-            <div class="radio-title">${lvl.key}</div>
-            <div class="kpi-sub">${lvl.sub}</div>
-            <div style="margin-top:8px;font-size:0.9rem;"><strong>0</strong> encounter(s)</div>
-            <div style="font-size:0.9rem;"><strong>No data</strong> reasoning score</div>
-            <div class="kpi-sub">Average clues: <strong>—</strong></div>
+          <div class="level-card">
+            <div class="level-card-head">
+              <span class="level-card-title">${lvl.key}</span>
+              <span class="level-card-sub">${lvl.sub}</span>
+            </div>
+            <div class="level-stat-row"><span>Encounters</span><strong>0</strong></div>
+            <div class="level-stat-row"><span>Reasoning</span><strong>—</strong></div>
+            <div class="level-stat-row"><span>Mean support used</span><strong>—</strong></div>
           </div>
         `;
       }
@@ -812,12 +917,14 @@ function renderProgressDashboard() {
         subset.reduce((a, b) => a + (b.supportActionsUsed || 0), 0) / count
       ).toFixed(1);
       return `
-        <div class="kpi-card">
-          <div class="radio-title">${lvl.key}</div>
-          <div class="kpi-sub">${lvl.sub}</div>
-          <div style="margin-top:8px;font-size:0.9rem;"><strong>${count}</strong> encounter(s)</div>
-          <div style="font-size:0.9rem;"><strong>${avgReason === null ? 'Not enough evidence' : `${avgReason.toFixed(1)} / ${RUBRIC_SCALE_MAX}`}</strong> reasoning score</div>
-          <div class="kpi-sub">Average clues: <strong>${avgClues}</strong></div>
+        <div class="level-card">
+          <div class="level-card-head">
+            <span class="level-card-title">${lvl.key}</span>
+            <span class="level-card-sub">${lvl.sub}</span>
+          </div>
+          <div class="level-stat-row"><span>Encounters</span><strong>${count}</strong></div>
+          <div class="level-stat-row"><span>Reasoning</span><strong>${avgReason === null ? 'No evidence' : `${avgReason.toFixed(1)} / ${RUBRIC_SCALE_MAX}`}</strong></div>
+          <div class="level-stat-row"><span>Mean support used</span><strong>${avgClues}</strong></div>
         </div>
       `;
     })
@@ -840,10 +947,8 @@ function renderProgressDashboard() {
         return `
           <div class="skill-row">
             <div class="skill-name">${sk.label}</div>
-            <div class="skill-bar-track">
-              <div class="skill-bar-fill" style="width: 0%"></div>
-            </div>
-            <div class="skill-meta">0.0 / ${RUBRIC_SCALE_MAX} · No sessions recorded yet.</div>
+            <div class="skill-bar-track"><div class="skill-bar-fill" style="width: 0%"></div></div>
+            <div class="skill-meta">0.0 / ${RUBRIC_SCALE_MAX} · No sessions yet</div>
           </div>
         `;
       }
@@ -853,19 +958,17 @@ function renderProgressDashboard() {
           <div class="skill-row">
             <div class="skill-name">${sk.label}</div>
             <div class="skill-bar-track"><div class="skill-bar-fill" style="width: 0%"></div></div>
-            <div class="skill-meta">Not enough evidence to show an average.</div>
+            <div class="skill-meta">Insufficient evidence</div>
           </div>
         `;
       }
       const pct = Math.min(100, Math.round((avg / RUBRIC_SCALE_MAX) * 100));
-      const statusLabel =
-        avg >= 2.6 ? 'Developing competency.' : 'Priority focus area for further practice.';
+      const developing = avg >= 2.6;
+      const statusLabel = developing ? 'Developing' : 'Priority focus';
       return `
         <div class="skill-row">
           <div class="skill-name">${sk.label}</div>
-          <div class="skill-bar-track">
-            <div class="skill-bar-fill" style="width: ${pct}%"></div>
-          </div>
+          <div class="skill-bar-track"><div class="skill-bar-fill${developing ? '' : ' priority'}" style="width: ${pct}%"></div></div>
           <div class="skill-meta">${avg.toFixed(1)} / ${RUBRIC_SCALE_MAX} · ${statusLabel}</div>
         </div>
       `;

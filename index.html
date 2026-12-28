@@ -3,27 +3,34 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ClinPath — Clinical reasoning practice</title>
+    <title>ClinPath — Cardiology Clinical Reasoning</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
     <!-- TOP NAVIGATION BAR -->
     <header class="topbar">
         <div class="topbar-inner">
-            <div class="brand" id="brandHomeBtn">
-                <div class="brand-logo">C</div>
-                <div class="brand-text">
+            <button type="button" class="brand" id="brandHomeBtn" aria-label="ClinPath Home">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
+                        <path d="M2.5 14.5H7.2L9.8 8.2L13.4 20.4L16.6 11.2L18.8 14.5H25.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </span>
+                <span class="brand-text">
                     <span class="brand-title">ClinPath</span>
-                    <span class="brand-subtitle">Clinical reasoning practice</span>
-                </div>
-            </div>
+                    <span class="brand-subtitle">Cardiology Reasoning</span>
+                </span>
+            </button>
 
-            <nav class="nav-tabs">
-                <button id="navPracticeBtn" class="nav-tab active">Practice</button>
-                <button id="navProgressBtn" class="nav-tab">My progress</button>
+            <nav class="nav-tabs" aria-label="Primary navigation">
+                <button type="button" id="navPracticeBtn" class="nav-tab active">Practice</button>
+                <button type="button" id="navProgressBtn" class="nav-tab">Progress</button>
             </nav>
 
-            <button type="button" id="aiStatusPill" class="status-pill" title="Click to re-check AI connection">
+            <button type="button" id="aiStatusPill" class="status-pill" title="Click to re-check local AI connection">
                 <span id="aiStatusDot" class="status-dot"></span>
                 <span id="statusText">Checking AI...</span>
             </button>
@@ -32,158 +39,194 @@
 
     <main class="main-container">
         <!-- ================================================================== -->
-        <!-- VIEW 1: CARDIOLOGY PRACTICE SETUP                                  -->
+        <!-- VIEW 1: PRACTICE SETUP                                             -->
         <!-- ================================================================== -->
         <section id="setupView" class="view-section">
-            <div class="hero-block">
-                <p class="eyebrow">CARDIOLOGY HISTORY-TAKING PRACTICE</p>
-                <h1 class="hero-title">Learn to reach a well-supported conclusion.</h1>
-                <p class="hero-subtitle">
-                    Choose a support level for a fictional Cardiology case. Review status is shown with each case.
-                </p>
-            </div>
-
             <div id="setupNoticeBanner" class="inline-notice hidden" role="alert"></div>
 
-            <div class="setup-grid">
-                <div class="setup-card setup-overview-card">
-                    <div class="step-header">
-                        <span class="step-number">01</span>
-                        <div>
-                            <h2>Cardiology case bank</h2>
-                            <p class="step-sub">Practise taking a history for chest pain, heart rhythm symptoms, heart failure, cardiomyopathy, and vascular presentations.</p>
-                        </div>
+            <div class="setup-layout">
+                <!-- LEFT EDITORIAL COLUMN -->
+                <div class="setup-editorial">
+                    <div class="specialty-tag">
+                        <span class="pulse-dot" aria-hidden="true"></span>
+                        <span>Cardiology Ward Simulator</span>
+                        <span class="tag-sep">·</span>
+                        <span id="heroCaseTotal" class="mono-num">26 cases</span>
                     </div>
 
-                    <div id="difficultyCountsRow" class="difficulty-counts-row">
-                        <div class="mini-stat-box">
-                            <span class="mini-stat-label">Beginner</span>
-                            <strong id="countBeginner" class="mini-stat-val">—</strong>
-                        </div>
-                        <div class="mini-stat-box">
-                            <span class="mini-stat-label">Intermediate</span>
-                            <strong id="countIntermediate" class="mini-stat-val">—</strong>
-                        </div>
-                        <div class="mini-stat-box">
-                            <span class="mini-stat-label">Advanced</span>
-                            <strong id="countAdvanced" class="mini-stat-val">—</strong>
-                        </div>
+                    <h1 class="hero-title">Clinical reasoning, practiced one patient at a time.</h1>
+                    <p class="hero-subtitle">
+                        Interview a fictional Cardiology patient, order case-specific exams and investigations, and defend your working diagnosis against a structured 0–4 OSCE rubric.
+                    </p>
+
+                    <!-- SUBTLE ANIMATED ECG BASELINE -->
+                    <div class="ecg-divider" aria-hidden="true">
+                        <svg viewBox="0 0 560 44" preserveAspectRatio="none" class="ecg-svg">
+                            <path class="ecg-track" d="M0 24 H178 L188 24 L194 19 L200 24 H212 L218 28 L226 5 L234 39 L242 20 L248 24 H266 L276 16 L286 24 H560"/>
+                            <path class="ecg-trace" d="M0 24 H178 L188 24 L194 19 L200 24 H212 L218 28 L226 5 L234 39 L242 20 L248 24 H266 L276 16 L286 24 H560"/>
+                        </svg>
                     </div>
 
-                    <p id="caseReadinessMessage" class="readiness-callout" role="status">Checking available Cardiology cases...</p>
+                    <dl class="clinical-ledger">
+                        <div class="ledger-item">
+                            <dt>Focused History</dt>
+                            <dd>Up to 30 turns and 30 minutes to uncover symptom timeline, triggers, medications, and red flags.</dd>
+                        </div>
+                        <div class="ledger-item">
+                            <dt>Targeted Workup</dt>
+                            <dd>Request clinical exams, ECGs, troponins, echoes, and imaging documented specifically for the active case.</dd>
+                        </div>
+                        <div class="ledger-item">
+                            <dt>Evidence-Cited Review</dt>
+                            <dd>Every rubric score (0–4) ties directly back to quotes from your transcript and reasoning notes.</dd>
+                        </div>
+                    </dl>
 
-                    <div class="session-guide-box">
-                        <h3>How each session works</h3>
-                        <ol class="session-guide-list">
-                            <li><strong>Take a focused history</strong> — up to 30 turns and 30 minutes per patient.</li>
-                            <li><strong>Order exams &amp; tests</strong> — request only findings documented for the active case.</li>
-                            <li><strong>Formulate your assessment</strong> — document observations, differentials, and a working diagnosis for 0–4 rubric feedback.</li>
-                        </ol>
-                    </div>
+                    <p id="caseReadinessMessage" class="setup-footnote" role="status">Checking available Cardiology cases...</p>
                 </div>
 
-                <div class="setup-card">
-                    <div class="step-header">
-                        <span class="step-number">02</span>
-                        <div>
-                            <h2>Choose your support level</h2>
-                            <p class="step-sub">You can choose a different level next time.</p>
-                        </div>
+                <!-- RIGHT SESSION LAUNCH SHEET -->
+                <div class="setup-sheet">
+                    <div class="sheet-header">
+                        <h2>Select consultation mode</h2>
+                        <p>Difficulty scales how much clinical guidance is available during the interview.</p>
                     </div>
 
-                    <div class="radio-card-list" id="supportLevelList">
+                    <div class="mode-list" id="supportLevelList" role="radiogroup" aria-label="Support level">
                         <label class="radio-card selected" data-level="Beginner">
                             <input type="radio" name="supportLevel" value="Beginner" checked />
                             <div class="radio-card-body">
-                                <div class="radio-title">Beginner</div>
+                                <div class="radio-top-line">
+                                    <span class="radio-title">Beginner</span>
+                                    <span class="mode-count-pill"><span id="countBeginner">—</span> cases</span>
+                                </div>
                                 <div class="radio-tag">Guided learning</div>
-                                <div class="radio-desc">See expected questions from the selected case while you practise (ask your own follow-ups too for full 4/4 credit).</div>
+                                <div class="radio-desc">Starter history questions provided alongside the chat. Write your own follow-ups for full 4/4 credit.</div>
                             </div>
                         </label>
 
                         <label class="radio-card" data-level="Intermediate">
                             <input type="radio" name="supportLevel" value="Intermediate" />
                             <div class="radio-card-body">
-                                <div class="radio-title">Intermediate</div>
-                                <div class="radio-tag">Hint based</div>
-                                <div class="radio-desc">Make your own questions; request up to 5 clinical hints if stuck.</div>
+                                <div class="radio-top-line">
+                                    <span class="radio-title">Intermediate</span>
+                                    <span class="mode-count-pill"><span id="countIntermediate">—</span> cases</span>
+                                </div>
+                                <div class="radio-tag">On-demand hints</div>
+                                <div class="radio-desc">Lead the consultation yourself; request up to 5 progressive clinical hints if you get stuck.</div>
                             </div>
                         </label>
 
                         <label class="radio-card" data-level="Advanced">
                             <input type="radio" name="supportLevel" value="Advanced" />
                             <div class="radio-card-body">
-                                <div class="radio-title">Advanced</div>
+                                <div class="radio-top-line">
+                                    <span class="radio-title">Advanced</span>
+                                    <span class="mode-count-pill"><span id="countAdvanced">—</span> cases</span>
+                                </div>
                                 <div class="radio-tag">Independent reasoning</div>
-                                <div class="radio-desc">No suggestions or hints during the interview.</div>
+                                <div class="radio-desc">Unassisted clinical encounter with no starter prompts or hints. Tracks your independence index.</div>
                             </div>
                         </label>
                     </div>
 
                     <div class="setup-actions">
-                        <button id="startConsultationBtn" class="btn-primary-teal full-width">
-                            📂 Start Cardiology case →
+                        <button type="button" id="startConsultationBtn" class="btn-primary full-width">
+                            <span id="startBtnLabel">Begin Cardiology Case</span>
+                            <svg class="btn-arrow" viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+                                <path d="M4.5 10H15.5M15.5 10L10.8 5.3M15.5 10L10.8 14.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
                         </button>
+                        <p class="sheet-disclaimer">Fictional synthetic cases for educational practice only. Case review status is displayed inside each encounter.</p>
                     </div>
                 </div>
             </div>
         </section>
 
         <!-- ================================================================== -->
-        <!-- VIEW 2: ACTIVE PATIENT INTERVIEW & CLINICAL WORKSPACE              -->
+        <!-- VIEW 2: ACTIVE CLINICAL ENCOUNTER                                  -->
         <!-- ================================================================== -->
         <section id="interviewView" class="view-section hidden">
-            <div class="encounter-header-card">
-                <div class="encounter-top-row">
-                    <div>
-                        <span id="activeDeptBadge" class="dept-pill">Cardiology · Prototype draft</span>
-                        <h2 id="activeCaseTitle" class="encounter-title">Generating Patient...</h2>
-                        <p id="activePatientPersona" class="encounter-persona">—</p>
+            <!-- BEDSIDE CHART & TELEMETRY HEADER -->
+            <div class="encounter-banner">
+                <div class="encounter-chart-head">
+                    <div class="encounter-identity">
+                        <div class="identity-tags">
+                            <span id="activeDeptBadge" class="case-badge">Cardiology · Prototype draft</span>
+                            <span id="activeSupportBadge" class="mode-badge">Beginner · Guided learning</span>
+                        </div>
+                        <div class="identity-main">
+                            <h2 id="activeCaseTitle" class="encounter-title">Loading Case...</h2>
+                            <span class="identity-sep" aria-hidden="true">·</span>
+                            <p id="activePatientPersona" class="encounter-persona">—</p>
+                        </div>
+                        <p id="activeDatasetNotice" class="chart-notice"></p>
                     </div>
-                    <div class="encounter-right-meta">
-                        <span id="sessionTimerBadge" class="counter-pill" aria-label="Time remaining">30:00 left</span>
-                        <span id="activeSupportBadge" class="support-mode-pill">Beginner · Guided learning</span>
-                        <button id="backToSetupBtn" class="btn-ghost">New case or level</button>
+
+                    <div class="encounter-controls">
+                        <div id="sessionTimerBadge" class="timer-readout" aria-label="Time remaining">
+                            <span class="timer-dot" aria-hidden="true"></span>
+                            <span id="sessionTimerText">30:00</span>
+                        </div>
+                        <button type="button" id="backToSetupBtn" class="btn-ghost">Exit case</button>
                     </div>
                 </div>
 
-                <div class="vitals-strip">
-                    <div class="vital-chip"><span>BP</span> <strong id="vBp">--</strong></div>
-                    <div class="vital-chip"><span>HR</span> <strong id="vHr">--</strong></div>
-                    <div class="vital-chip"><span>RR</span> <strong id="vRr">--</strong></div>
-                    <div class="vital-chip"><span>Temp</span> <strong id="vTemp">--</strong></div>
-                    <div class="vital-chip"><span>SpO2</span> <strong id="vSpo2">--</strong></div>
+                <!-- DARK BEDSIDE VITALS TELEMETRY BAR -->
+                <div class="telemetry-bar" aria-label="Patient vital signs">
+                    <div class="telemetry-cell">
+                        <span class="telemetry-label">BP</span>
+                        <strong id="vBp" class="telemetry-val">--</strong>
+                    </div>
+                    <div class="telemetry-cell telemetry-hr">
+                        <span class="telemetry-label">
+                            <span class="hr-pulse-dot" aria-hidden="true"></span>
+                            HR
+                        </span>
+                        <strong id="vHr" class="telemetry-val">--</strong>
+                    </div>
+                    <div class="telemetry-cell">
+                        <span class="telemetry-label">RR</span>
+                        <strong id="vRr" class="telemetry-val">--</strong>
+                    </div>
+                    <div class="telemetry-cell">
+                        <span class="telemetry-label">TEMP</span>
+                        <strong id="vTemp" class="telemetry-val">--</strong>
+                    </div>
+                    <div class="telemetry-cell telemetry-spo2">
+                        <span class="telemetry-label">SpO₂</span>
+                        <strong id="vSpo2" class="telemetry-val">--</strong>
+                    </div>
                 </div>
-                <p id="activeDatasetNotice" class="muted-small" style="margin: 12px 0 0;"></p>
             </div>
 
             <div class="interview-grid">
-                <!-- LEFT COLUMN: PATIENT DIALOGUE + GUIDED QUESTIONS / HINTS -->
-                <div class="workspace-card chat-column">
-                    <div class="card-section-header">
+                <!-- LEFT PANE: CONSULTATION TRANSCRIPT -->
+                <div class="chart-pane chat-column">
+                    <div class="pane-header">
                         <div>
                             <h3>Patient Interview</h3>
-                            <p class="muted-small">The tutor tracks uncovered case facts and chooses a bounded next action after each question.</p>
+                            <p class="pane-sub">Case-grounded dialogue with bounded tutor oversight.</p>
                         </div>
-                        <span id="questionsCountBadge" class="counter-pill">0 valid questions · 0/30 turns</span>
+                        <span id="questionsCountBadge" class="counter-pill">0 valid · 0/30 turns</span>
                     </div>
 
-                    <div id="chatMessages" class="chat-messages"></div>
+                    <div id="chatMessages" class="chat-messages" aria-live="polite"></div>
 
-                    <!-- BEGINNER MODE: CLICKABLE GUIDED QUESTIONS -->
-                    <div id="guidedQuestionsBox" class="support-box">
-                        <div class="support-box-header">
-                            <span class="support-box-title">Suggested starter questions (Beginner guided learning)</span>
-                            <span class="support-box-sub">Click to ask, then write your own follow-up questions</span>
+                    <!-- BEGINNER MODE: STARTER QUESTIONS -->
+                    <div id="guidedQuestionsBox" class="support-drawer">
+                        <div class="drawer-header">
+                            <span class="drawer-title">Suggested starter questions</span>
+                            <span class="drawer-sub">Click to ask, then follow up with your own</span>
                         </div>
                         <div id="guidedQuestionsChips" class="guided-chips-list"></div>
                     </div>
 
-                    <!-- INTERMEDIATE MODE: 5 PROGRESSIVE HINTS -->
-                    <div id="hintSupportBox" class="support-box hidden">
-                        <div class="support-box-header">
-                            <span class="support-box-title">Clinical hints (Intermediate mode)</span>
-                            <button id="requestHintBtn" type="button" class="btn-outline-teal btn-sm">
+                    <!-- INTERMEDIATE MODE: PROGRESSIVE HINTS -->
+                    <div id="hintSupportBox" class="support-drawer hidden">
+                        <div class="drawer-header">
+                            <span class="drawer-title">Clinical hints</span>
+                            <button id="requestHintBtn" type="button" class="btn-outline btn-sm">
                                 Request a hint (5 left)
                             </button>
                         </div>
@@ -191,251 +234,276 @@
                     </div>
 
                     <!-- ADVANCED MODE NOTICE -->
-                    <div id="advancedNoticeBox" class="support-box advanced-banner hidden">
-                        <span>Independent reasoning mode — formulate all history questions independently without guided prompts or hints.</span>
+                    <div id="advancedNoticeBox" class="support-drawer advanced-banner hidden">
+                        <span>Independent mode — conduct the history without prompts or hints.</span>
                     </div>
 
                     <form id="chatInputForm" class="chat-form">
                         <input type="text"
                                id="chatQuestionInput"
-                               placeholder="Write your clinical question for the patient..."
+                               placeholder="Ask the patient about symptoms, timeline, history, or medications..."
                                autocomplete="off"
                                required />
-                        <button type="submit" id="sendQuestionBtn" class="btn-primary-teal">Ask patient</button>
+                        <button type="submit" id="sendQuestionBtn" class="btn-primary">Ask</button>
                     </form>
                 </div>
 
-                <!-- RIGHT COLUMN: CLINICAL OBSERVATIONS, DIFFERENTIALS & DIAGNOSIS -->
-                <div class="workspace-card reasoning-column">
+                <!-- RIGHT PANE: EXAMS & CLINICAL REASONING RECORD -->
+                <div class="chart-pane reasoning-column">
                     <section id="investigationsPanel" class="investigations-panel hidden" aria-labelledby="investigationsHeading">
-                        <h3 id="investigationsHeading">Exam and investigations</h3>
+                        <div class="subpane-head">
+                            <h3 id="investigationsHeading">Exam &amp; Investigations</h3>
+                            <span class="subpane-tag">Case-specific orders</span>
+                        </div>
                         <form id="investigationForm">
-                            <label for="investigationSelect" class="field-helper">Choose an exam or test documented for this case</label>
+                            <label for="investigationSelect" class="sr-only">Choose an exam or test</label>
                             <div class="investigation-controls">
                                 <select id="investigationSelect" required></select>
-                                <button id="requestInvestigationBtn" type="submit" class="btn-outline-teal btn-sm">Request result</button>
+                                <button id="requestInvestigationBtn" type="submit" class="btn-outline btn-sm">Order</button>
                             </div>
                         </form>
-                        <p id="investigationStatus" class="muted-small" role="status"></p>
-                        <dl id="investigationResults" aria-live="polite"></dl>
+                        <p id="investigationStatus" class="status-inline" role="status"></p>
+                        <dl id="investigationResults" class="lab-results-list" aria-live="polite"></dl>
                     </section>
-                    <div class="card-section-header">
+
+                    <div class="pane-header pane-header-tight">
                         <div>
                             <h3>Clinical Reasoning Record</h3>
-                            <p class="muted-small">Evaluated by MedGemma on a 0 to 4 rubric scale (no negative marks).</p>
+                            <p class="pane-sub">Graded on a 0–4 OSCE rubric with no negative marks.</p>
                         </div>
                     </div>
 
                     <div class="field-group">
-                        <label for="observationsInput">1. Structured Observations & History Findings</label>
-                        <span class="field-helper">Record relevant symptoms, exam findings, test results, and red-flag exclusions.</span>
+                        <label for="observationsInput">1. Structured Observations &amp; Key Findings</label>
+                        <span class="field-helper">Symptom timeline, triggers, exam/test findings, and key red-flag exclusions.</span>
                         <textarea id="observationsInput"
                                   rows="4"
-                                  placeholder="Document the patient's symptom timeline, triggers, and key clinical findings..."></textarea>
+                                  placeholder="Summarize positive history clues, pertinent negatives, and exam/test results..."></textarea>
                     </div>
 
                     <div class="field-group">
-                        <label for="differentialsInput">2. Differential Diagnoses & Rule-Outs</label>
-                        <span class="field-helper">List 2–3 lookalike conditions and why you are ruling them out.</span>
+                        <label for="differentialsInput">2. Differential Diagnoses &amp; Rule-Outs</label>
+                        <span class="field-helper">List 2–3 competing diagnoses and what makes each less likely.</span>
                         <textarea id="differentialsInput"
                                   rows="3"
-                                  placeholder="List competing differential diagnoses and why they are less likely..."></textarea>
+                                  placeholder="e.g., Consider ACS, pericarditis, or PE and note the distinguishing clues..."></textarea>
                     </div>
 
                     <div class="field-group">
                         <label for="diagnosisInput">3. Provisional Assessment</label>
-                        <span class="field-helper">Enter one working diagnosis. Explain the supporting findings above.</span>
+                        <span class="field-helper">Enter your single leading working diagnosis.</span>
                         <input type="text"
                                id="diagnosisInput"
-                               placeholder="Enter your provisional assessment..." />
+                               placeholder="Enter working diagnosis..." />
                     </div>
 
                     <div id="evaluationStatusMessage" class="inline-notice hidden" role="alert"></div>
 
-                    <button id="submitConsultationBtn" class="btn-primary-teal full-width">
-                        Complete consultation & generate MedGemma review
+                    <button type="button" id="submitConsultationBtn" class="btn-primary full-width">
+                        Complete Consultation &amp; Generate Review
                     </button>
                 </div>
             </div>
         </section>
 
         <!-- ================================================================== -->
-        <!-- VIEW 3: CONSULTATION REVIEW (100% GENERATED BY MEDGEMMA, 0–4 SCALE)-->
+        <!-- VIEW 3: OSCE CONSULTATION REVIEW DOSSIER                           -->
         <!-- ================================================================== -->
         <section id="reviewView" class="view-section hidden">
-            <div class="review-top-header">
+            <div class="page-head-row">
                 <div>
-                    <p class="eyebrow">CASE OUTCOME & MEDGEMMA DIAGNOSTIC VERIFICATION</p>
-                    <h1 class="review-main-title">Consultation Review</h1>
-                    <p class="hero-subtitle">
-                        Review case-grounded feedback for learning. A single simulation does not establish clinical competence.
-                    </p>
+                    <p class="section-kicker">OSCE Examiner Debrief</p>
+                    <h1 class="page-title">Consultation Review</h1>
+                    <p class="page-subtitle">Case-grounded feedback for learning. A single encounter does not establish clinical competence.</p>
                 </div>
-                <span id="reviewSupportSummaryPill" class="support-mode-pill">Beginner · 0 support action(s)</span>
+                <span id="reviewSupportSummaryPill" class="mode-badge">Beginner · 0 support actions</span>
             </div>
 
-            <div class="feedback-card full-width-card">
-                <h4>Case source and review status</h4>
-                <p id="reviewCaseSource">—</p>
-                <p id="reviewCaseStatus">—</p>
-            </div>
-
-            <div id="verificationBox" class="verification-box">
-                <span id="verificationStatusPill" class="verdict-pill">INCORRECT DIAGNOSTIC FORMULATION</span>
-                <h2 id="reviewDefinitiveDiagnosis" class="definitive-diag-title">Definitive Diagnosis: —</h2>
-
-                <div class="verification-subcard">
-                    <span class="subcard-eyebrow">YOUR SUBMITTED IMPRESSION:</span>
-                    <p id="reviewSubmittedImpression" class="submitted-impression-text">—</p>
+            <!-- DIAGNOSTIC VERDICT SHEET -->
+            <div id="verificationBox" class="verdict-sheet">
+                <div class="verdict-head">
+                    <span id="verificationStatusPill" class="verdict-badge">Needs Revision</span>
+                    <h2 id="reviewDefinitiveDiagnosis" class="verdict-diagnosis">Definitive Diagnosis: —</h2>
                 </div>
 
-                <div class="verification-subcard">
-                    <h4 class="subcard-heading">Exact Clinical Situation & Pathophysiology</h4>
-                    <p id="reviewClinicalSituation" class="subcard-body-text">—</p>
-                </div>
-
-                <div class="verification-two-col">
-                    <div class="verification-subcard">
-                        <h4 class="subcard-heading">Key Pathognomonic Anchors</h4>
-                        <ul id="reviewAnchorsList" class="clean-bullet-list"></ul>
+                <div class="verdict-meta-strip">
+                    <div class="verdict-meta-cell">
+                        <span class="meta-label">Your Submitted Impression</span>
+                        <p id="reviewSubmittedImpression" class="meta-strong">—</p>
                     </div>
-                    <div class="verification-subcard">
-                        <h4 class="subcard-heading">Why Common Lookalikes Were Ruled Out</h4>
-                        <ul id="reviewRuleOutsList" class="clean-bullet-list"></ul>
+                    <div class="verdict-meta-cell">
+                        <span class="meta-label">Case Source &amp; Review Status</span>
+                        <p id="reviewCaseSource" class="meta-text">—</p>
+                        <p id="reviewCaseStatus" class="meta-muted">—</p>
                     </div>
                 </div>
-            </div>
 
-            <!-- Rubric area scores and evidence -->
-            <div id="competencyPillsRow" class="competency-pills-row"></div>
-            <div id="rubricFeedbackGrid" class="rubric-feedback-grid"></div>
+                <div class="verdict-section">
+                    <h3>Clinical Situation &amp; Pathophysiology</h3>
+                    <p id="reviewClinicalSituation" class="prose-text">—</p>
+                </div>
 
-            <!-- 6 FEEDBACK CARDS GRID WRITTEN BY MEDGEMMA -->
-            <div class="feedback-grid">
-                <div class="feedback-card">
-                    <h4>What you did well</h4>
-                    <p id="fbWhatWell">—</p>
-                </div>
-                <div class="feedback-card">
-                    <h4>What you missed</h4>
-                    <p id="fbWhatMissed">—</p>
-                </div>
-                <div class="feedback-card">
-                    <h4>Questions you could have asked</h4>
-                    <p id="fbQuestionsCouldAsk">—</p>
-                </div>
-                <div class="feedback-card">
-                    <h4>Clinical reasoning review</h4>
-                    <p id="fbReasoningReview">—</p>
-                </div>
-                <div class="feedback-card">
-                    <h4>Differential diagnosis review</h4>
-                    <p id="fbDifferentialReview">—</p>
-                </div>
-                <div class="feedback-card">
-                    <h4>Learning goals</h4>
-                    <p id="fbLearningGoals">—</p>
+                <div class="verdict-columns">
+                    <div class="verdict-col">
+                        <h3>Key Pathognomonic Anchors</h3>
+                        <ul id="reviewAnchorsList" class="clinical-list"></ul>
+                    </div>
+                    <div class="verdict-col">
+                        <h3>Competing Lookalikes to Rule Out</h3>
+                        <ul id="reviewRuleOutsList" class="clinical-list"></ul>
+                    </div>
                 </div>
             </div>
 
-            <div class="feedback-card full-width-card">
-                <h4>Summary</h4>
-                <p id="fbSummaryText">—</p>
-            </div>
+            <!-- INTERACTIVE 0–4 RUBRIC MATRIX -->
+            <section class="dossier-section">
+                <div class="section-bar">
+                    <div>
+                        <h2 class="section-heading">Competency Rubric (0–4 Scale)</h2>
+                        <p class="section-sub">Select any domain to inspect examiner notes and the verified quote from your transcript.</p>
+                    </div>
+                    <button type="button" id="toggleAllRubricBtn" class="btn-ghost">Expand all</button>
+                </div>
 
-            <div class="suggested-next-banner">
-                <strong>Suggested next step:</strong> <span id="fbSuggestedNext">—</span>
-            </div>
+                <div id="competencyPillsRow" class="rubric-summary-strip"></div>
+                <div id="rubricFeedbackGrid" class="rubric-accordion-list"></div>
+            </section>
+
+            <!-- CLINICAL DEBRIEF LEDGER -->
+            <section class="dossier-section">
+                <div class="section-bar">
+                    <div>
+                        <h2 class="section-heading">Examiner Narrative Debrief</h2>
+                        <p class="section-sub">Synthesis across history taking, reasoning, differentials, and next learning goals.</p>
+                    </div>
+                </div>
+
+                <div class="debrief-ledger">
+                    <div class="debrief-cell">
+                        <h4>What you did well</h4>
+                        <p id="fbWhatWell">—</p>
+                    </div>
+                    <div class="debrief-cell">
+                        <h4>What you missed</h4>
+                        <p id="fbWhatMissed">—</p>
+                    </div>
+                    <div class="debrief-cell">
+                        <h4>Questions you could have asked</h4>
+                        <p id="fbQuestionsCouldAsk">—</p>
+                    </div>
+                    <div class="debrief-cell">
+                        <h4>Clinical reasoning review</h4>
+                        <p id="fbReasoningReview">—</p>
+                    </div>
+                    <div class="debrief-cell">
+                        <h4>Differential diagnosis review</h4>
+                        <p id="fbDifferentialReview">—</p>
+                    </div>
+                    <div class="debrief-cell">
+                        <h4>Learning goals</h4>
+                        <p id="fbLearningGoals">—</p>
+                    </div>
+                </div>
+
+                <div class="summary-strip">
+                    <div class="summary-block">
+                        <span class="meta-label">Session Summary</span>
+                        <p id="fbSummaryText">—</p>
+                    </div>
+                    <div class="summary-next">
+                        <span class="meta-label">Suggested Next Step</span>
+                        <p id="fbSuggestedNext">—</p>
+                    </div>
+                </div>
+            </section>
 
             <div class="review-footer-actions">
                 <p class="disclaimer-note">
                     Educational training simulation only. Never use simulated scenarios for real-life clinical diagnostic decisions.
                 </p>
                 <div class="action-buttons-right">
-                    <button id="reviewToProgressBtn" class="btn-outline-teal">View my progress</button>
-                    <button id="reviewNewCaseBtn" class="btn-primary-teal">Practice another case</button>
+                    <button type="button" id="reviewToProgressBtn" class="btn-outline">View Progress</button>
+                    <button type="button" id="reviewNewCaseBtn" class="btn-primary">Practice Another Case</button>
                 </div>
             </div>
         </section>
 
         <!-- ================================================================== -->
-        <!-- VIEW 4: MY PROGRESS OVER TIME (0–4 RUBRIC SCALE)                   -->
+        <!-- VIEW 4: PROGRESS LEDGER                                            -->
         <!-- ================================================================== -->
         <section id="progressView" class="view-section hidden">
-            <div class="review-top-header">
+            <div class="page-head-row">
                 <div>
-                    <p class="eyebrow">YOUR LEARNING RECORD</p>
-                    <h1 class="hero-title">Progress over time</h1>
-                    <p class="hero-subtitle">
-                        Practice indicators help you choose what to work on next; they are scored from 0 to 4 with no negative marks.
-                    </p>
+                    <p class="section-kicker">Learning Record</p>
+                    <h1 class="page-title">Progress Over Time</h1>
+                    <p class="page-subtitle">Practice indicators are scored from 0 to 4 with no negative marks and stored locally in your browser.</p>
                 </div>
-                <button id="backToPracticeBtn" class="btn-outline-dark">Back to practice</button>
+                <button type="button" id="backToPracticeBtn" class="btn-outline">Back to Practice</button>
             </div>
 
-            <div class="progress-kpi-grid">
-                <div class="kpi-card">
-                    <span class="kpi-label">Cases completed</span>
+            <div class="kpi-strip">
+                <div class="kpi-cell">
+                    <span class="kpi-label">Cases Completed</span>
                     <strong id="kpiCasesCompleted" class="kpi-value">0</strong>
-                    <span class="kpi-sub">Simulated encounters completed.</span>
+                    <span class="kpi-sub">Total simulated encounters</span>
                 </div>
-                <div class="kpi-card">
-                    <span class="kpi-label">Advanced cases</span>
+                <div class="kpi-cell">
+                    <span class="kpi-label">Advanced Cases</span>
                     <strong id="kpiAdvancedCases" class="kpi-value">0</strong>
-                    <span class="kpi-sub">Independent reasoning sessions.</span>
+                    <span class="kpi-sub">Independent consultations</span>
                 </div>
-                <div class="kpi-card">
-                    <span class="kpi-label">Independence index</span>
+                <div class="kpi-cell">
+                    <span class="kpi-label">Independence Index</span>
                     <strong id="kpiIndependenceIndex" class="kpi-value">—</strong>
-                    <span class="kpi-sub">Average independent reasoning indicator (out of 4).</span>
+                    <span class="kpi-sub">Mean Advanced score (out of 4)</span>
                 </div>
             </div>
 
-            <div class="progress-section-block">
-                <div class="step-header">
-                    <span class="step-number">01</span>
+            <section class="dossier-section">
+                <div class="section-bar">
                     <div>
-                        <h2>Practice across levels</h2>
-                        <p class="step-sub">Compare assisted and independent work (scored out of 4).</p>
+                        <h2 class="section-heading">Practice Across Support Levels</h2>
+                        <p class="section-sub">Compare guided, hint-based, and independent performance.</p>
                     </div>
                 </div>
-                <div class="progress-kpi-grid" id="levelBreakdownGrid"></div>
-            </div>
+                <div class="level-strip" id="levelBreakdownGrid"></div>
+            </section>
 
-            <div class="progress-section-block">
-                <div class="step-header">
-                    <span class="step-number">02</span>
+            <section class="dossier-section">
+                <div class="section-bar">
                     <div>
-                        <h2>Independent reasoning over time</h2>
-                        <p class="step-sub">See your Advanced practice indicators across recent cases.</p>
+                        <h2 class="section-heading">Independent Reasoning Trajectory</h2>
+                        <p class="section-sub">Advanced mode encounters reflect unassisted clinical synthesis.</p>
                     </div>
                 </div>
-                <div id="advancedTrajectoryBox" class="trajectory-card">
+                <div id="advancedTrajectoryBox" class="trajectory-sheet">
                     Complete cases in Advanced mode to populate your independent reasoning trajectory.
                 </div>
-            </div>
+            </section>
 
-            <div class="progress-section-block">
-                <div class="step-header">
-                    <span class="step-number">03</span>
+            <section class="dossier-section">
+                <div class="section-bar">
                     <div>
-                        <h2>Skills to keep practising</h2>
-                        <p class="step-sub">Patterns from your MedGemma feedback (0 to 4 rubric scale).</p>
+                        <h2 class="section-heading">Competency Profile</h2>
+                        <p class="section-sub">Running averages across completed encounters (0–4 rubric scale).</p>
                     </div>
                 </div>
-                <div id="skillsBarsContainer" class="skills-card"></div>
-            </div>
+                <div id="skillsBarsContainer" class="skills-sheet"></div>
+            </section>
 
-            <div id="continuePracticeCard" class="continue-practice-banner" style="cursor: pointer;">
+            <button type="button" id="continuePracticeCard" class="continue-strip">
                 <div>
-                    <h3>Continue Practice →</h3>
-                    <p>Return to Practice to start another Cardiology case.</p>
+                    <span class="continue-title">Return to Ward Practice</span>
+                    <span class="continue-sub">Start the next Cardiology case in your rotation</span>
                 </div>
-            </div>
+                <svg class="btn-arrow" viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">
+                    <path d="M4.5 10H15.5M15.5 10L10.8 5.3M15.5 10L10.8 14.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </button>
 
             <div class="progress-footer-row">
                 <span class="disclaimer-note">Fictional educational practice only. Progress indicators are not professional medical qualifications.</span>
-                <button id="clearProgressBtn" class="clear-progress-btn">Clear demo progress & return to practice</button>
+                <button type="button" id="clearProgressBtn" class="clear-progress-btn">Reset local progress</button>
             </div>
         </section>
     </main>
