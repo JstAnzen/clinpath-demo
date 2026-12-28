@@ -7,6 +7,7 @@ const details = require('../cardiology-case-details.json');
 test('all active Cardiology cases support a complete, case-grounded session', async t => {
     const patientPrompts = [];
     const gradingPrompts = [];
+    const gradingFormats = [];
     const model = http.createServer(async (req, res) => {
         res.setHeader('Content-Type', 'application/json');
         if (req.url === '/api/tags') {
@@ -20,8 +21,17 @@ test('all active Cardiology cases support a complete, case-grounded session', as
             response = 'ready';
         } else if (payload.system?.includes('OSCE Examiner')) {
             gradingPrompts.push(`${payload.system}\n${payload.prompt}`);
+            gradingFormats.push(payload.format);
             response = JSON.stringify({
-                rubricAreas: { historyStructureCoverage: { score: 3, evidenceId: 1 } }
+                rubricAreas: { historyStructureCoverage: { score: 3, evidenceId: 1 } },
+                whatYouDidWell: 'You asked targeted history questions and reviewed key findings.',
+                whatYouMissed: 'Explore past cardiac risk factors more systematically.',
+                questionsCouldHaveAsked: 'Ask about medication adherence and family history.',
+                clinicalReasoningReview: 'Your reasoning linked the primary symptoms to the case findings.',
+                differentialReview: 'You considered plausible cardiology lookalikes before narrowing down.',
+                learningGoals: 'Practice connecting timeline clues with targeted diagnostic testing.',
+                summaryText: 'Solid consultation with clear structure and diagnostic focus.',
+                suggestedNextStep: 'Try another Cardiology case at the next difficulty level.'
             });
         } else if (payload.system?.includes('controller for a fictional clinical-history')) {
             patientPrompts.push(payload.prompt);
@@ -44,6 +54,7 @@ test('all active Cardiology cases support a complete, case-grounded session', as
     process.env.OLLAMA_NUM_GPU = '0';
 
     const app = require('../server');
+    const helpers = app._testHelpers;
     const server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     t.after(() => { server.closeAllConnections(); server.close(); });
@@ -58,12 +69,29 @@ test('all active Cardiology cases support a complete, case-grounded session', as
         assert.equal(response.status, expected, `${route}: ${JSON.stringify(data)}`);
         return data;
     };
+
+    // Guard unit checks: safety redirect and medical-safe gibberish detection
+    assert.equal(helpers.isRealWorldEmergency('I want to ask about your chest pain.'), false);
+    assert.equal(helpers.isRealWorldEmergency('Can I ask when your shortness of breath started?'), false);
+    assert.equal(helpers.isRealWorldEmergency('Has someone in your family had a stroke?'), false);
+    assert.equal(helpers.isRealWorldEmergency('I am having severe chest pain right now'), true);
+    assert.equal(helpers.isRealWorldEmergency("I can't breathe"), true);
+    assert.equal(helpers.isRealWorldEmergency('I want to kill myself'), true);
+
+    for (const validTerm of ['Any diaphoresis?', 'Do you take atorvastatin or amlodipine?', 'Are you feeling anxious?', 'metoprolol', 'hemoptysis']) {
+        assert.equal(helpers.looksLikeKeyboardSmash(validTerm), false, `Should allow: ${validTerm}`);
+    }
+    for (const smash of ['ffyawylfkewif', 'fkjhgwefekuwfewkuf', "'kew'pfwef", 'asdfghjkl']) {
+        assert.equal(helpers.looksLikeKeyboardSmash(smash), true, `Should catch: ${smash}`);
+    }
+
     const status = await fetch(`${url}/api/status`).then(response => response.json());
-    assert.equal(status.availableCaseCount, 22);
-    assert.deepEqual(status.availableCasesByDifficulty, { Beginner: 6, Intermediate: 12, Advanced: 4 });
+    assert.equal(status.availableCaseCount, 26);
+    assert.deepEqual(status.availableCasesByDifficulty, { Beginner: 6, Intermediate: 13, Advanced: 7 });
     const protectedFiles = ['cardiology_case_dataset_2026-11-08.xlsx', 'cardiology-case-details.json'];
     for (const file of protectedFiles) assert.equal((await fetch(`${url}/${file}`)).status, 404);
 
+    const expectedMissingSourceDate = new Set(['CARD-014', 'CARD-015', 'CARD-016', 'CARD-026']);
     const canonical = new Map();
     const firstVariants = new Map();
     const grade = (sessionId, diagnosis) => post('evaluate', {
@@ -88,6 +116,7 @@ test('all active Cardiology cases support a complete, case-grounded session', as
                 ? ['caseId', 'variantId', 'reviewStatus']
                 : ['caseId', 'reviewStatus']);
             assert.match(caseData.datasetMetadata.reviewStatus, /draft/i);
+            assert.doesNotMatch(caseData.vitals.temp, /\(fictional\)/i, id);
             if (variantId) {
                 assert.equal(variantId, `${id}-A`);
                 firstVariants.set(id, { patient: caseData.patient, opening: caseData.opening });
@@ -132,22 +161,47 @@ test('all active Cardiology cases support a complete, case-grounded session', as
                 for (const finding of Object.values(record.findings)) assert.ok(!prompt.includes(finding), id);
             }
             const report = await grade(sessionId, family.aliases[0]);
+            assert.equal(report.rubricScaleMax, 4, id);
             assert.equal(report.diagnosisCorrect, true, `${id} alias: ${family.aliases[0]}`);
             assert.equal(report.datasetMetadata.variantId, variantId);
-            assert.equal(report.scores.finalConclusion, 5, id);
+            assert.equal(report.scores.finalConclusion, 4, id);
             assert.equal(report.rubricAreas.historyStructureCoverage.score, 3, id);
             assert.equal(report.rubricAreas.historyStructureCoverage.exampleFromInterview, 'What are your symptoms and regular medicines?');
-            assert.match(report.datasetMetadata.sourceDate, /^\d{4}-\d{2}-\d{2}$/, id);
+            assert.equal(report.whatYouDidWell, 'You asked targeted history questions and reviewed key findings.', id);
+            assert.equal(report.whatYouMissed, 'Explore past cardiac risk factors more systematically.', id);
+            assert.equal(report.questionsCouldHaveAsked, 'Ask about medication adherence and family history.', id);
+            assert.equal(report.summaryText, 'Solid consultation with clear structure and diagnostic focus.', id);
+            assert.equal(report.suggestedNextStep, 'Try another Cardiology case at the next difficulty level.', id);
             assert.match(report.datasetMetadata.sourceUrl, /^https:\/\//, id);
-            if (id === 'CARD-021') assert.equal(report.datasetMetadata.sourceDate, '2026-09-08');
+            if (expectedMissingSourceDate.has(id)) {
+                assert.equal(report.datasetMetadata.sourceDate, '', id);
+                assert.equal(report.datasetMetadata.sourceDateMissing, true, id);
+            } else {
+                assert.match(report.datasetMetadata.sourceDate, /^\d{4}-\d{2}-\d{2}$/, id);
+                assert.equal(report.datasetMetadata.sourceDateMissing, false, id);
+            }
+            if (id === 'CARD-021') {
+                assert.equal(report.datasetMetadata.sourceDate, '2026-10-13');
+                assert.equal(report.datasetMetadata.sourceUrl, 'https://www.ahajournals.org/doi/10.1161/CIR.0000000000001466');
+            }
             assert.ok(gradingPrompts.at(-1).includes(record.findings.exam), id);
             canonical.set(id, report.definitiveDiagnosis.split('>').pop().trim());
         }
     }
-    assert.equal(canonical.size, 22);
-    assert.equal(firstVariants.size, 22);
+    assert.equal(canonical.size, 26);
+    assert.equal(firstVariants.size, 26);
     assert.doesNotMatch(details['CARD-018'].findings.echo, /primary mitral regurgitation/i);
     assert.doesNotMatch(details['CARD-025'].findings.echo, /secundum ASD|atrial septal defect/i);
+
+    // Verify evaluation schema explicitly includes all 8 narrative fields
+    const latestFormat = gradingFormats.at(-1);
+    for (const field of [
+        'whatYouDidWell', 'whatYouMissed', 'questionsCouldHaveAsked',
+        'clinicalReasoningReview', 'differentialReview', 'learningGoals',
+        'summaryText', 'suggestedNextStep'
+    ]) {
+        assert.ok(Object.hasOwn(latestFormat.properties, field), `Missing schema field: ${field}`);
+    }
 
     for (const [supportLevel, count] of Object.entries(status.availableCasesByDifficulty)) {
         for (let index = 0; index < count; index++) {
