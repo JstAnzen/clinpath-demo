@@ -52,7 +52,7 @@ Complete cases can be used for prototype practice without waiting for educator a
 
 The Cardiology workbook provides case eligibility, answer keys, source information and review status. `cardiology-case-details.json` supplies the matching structured history, clinical exam, case-specific investigations and accepted diagnoses. A workbook row also needs a matching structured case to be selectable. The additions, including simulated lab values and intervals, are fictional teaching data and are still drafts. Do not use unreviewed cases to establish learner competence or guide real patient care.
 
-Each of the 22 active cases has a shared row on **Case Dataset** for the diagnosis, difficulty and answer key. **Patient Variants** lists the original patient as A and the second fictional patient as B, with their opening, history, vitals, review status and source reference. The JSON record supplies shared starter questions, accepted diagnoses and investigation findings. A variant can have its own findings and feedback criteria, as in `CARD-001`. ClinPath selects one patient per interview and uses that variant for the review. The browser remembers the last patient for each case so a repeat encounter uses a different variant. Availability counts each case once.
+Each of the 26 active cases has a shared row on **Case Dataset** for the diagnosis, difficulty and answer key. **Patient Variants** lists the original patient as A and the second fictional patient as B, with their opening, history, vitals, review status and source reference. The JSON record supplies shared starter questions, accepted diagnoses and investigation findings. A variant can have its own findings and feedback criteria, as in `CARD-001`. ClinPath selects one patient per interview and uses that variant for the review. The browser remembers the last patient for each case so a repeat encounter uses a different variant. Availability counts each case once.
 
 ## Agent workflow
 
@@ -65,7 +65,7 @@ Each of the 22 active cases has a shared row on **Case Dataset** for the diagnos
 
 The browser never receives the full workbook or answer key before evaluation. The interview shows the case ID and review status. The feedback shows the source title, calendar date, reviewer when recorded, and source link.
 
-Run `npm test` to check all 22 cases through the local API with simulated model replies. The tests exercise case rotation, exam and investigation requests, the diagnosis checks, and submission after the interview timer expires.
+Run `npm test` to check all 26 cases through the local API with simulated model replies. The tests exercise case rotation, exam and investigation requests, the diagnosis checks, and submission after the interview timer expires.
 
 ## What the demo includes
 

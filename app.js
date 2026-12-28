@@ -1,7 +1,12 @@
-const SESSION_ID = 'clinpath-' + Math.random().toString(36).substring(2, 9);
-const STORAGE_KEY = 'clinpath_ai_progress_v5';
+const STORAGE_KEY = 'clinpath_ai_progress_v6';
 const PATIENT_VARIANTS_KEY = 'clinpath_last_patient_variants';
+const RUBRIC_SCALE_MAX = 4;
 
+function createSessionId() {
+  return 'clinpath-' + Math.random().toString(36).substring(2, 11);
+}
+
+let activeSessionId = createSessionId();
 let selectedSupportLevel = 'Beginner';
 let activeGuidedQuestions = [];
 let datasetCasesAvailable = false;
@@ -67,6 +72,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   localStorage.removeItem('clinpath_learning_record_v2');
   localStorage.removeItem('clinpath_ai_progress_v3');
   localStorage.removeItem('clinpath_ai_progress_v4');
+  localStorage.removeItem('clinpath_ai_progress_v5');
   await checkAiConnection();
   bindEvents();
 });
@@ -160,6 +166,7 @@ function bindEvents() {
     startConsultationBtn.textContent = '⏳ Loading the Cardiology case...';
 
     try {
+      activeSessionId = createSessionId();
       let previousVariants = {};
       try {
         previousVariants = JSON.parse(localStorage.getItem(PATIENT_VARIANTS_KEY)) || {};
@@ -170,7 +177,7 @@ function bindEvents() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sessionId: SESSION_ID,
+          sessionId: activeSessionId,
           supportLevel: selectedSupportLevel,
           previousVariants
         })
@@ -215,7 +222,7 @@ function bindEvents() {
       const res = await fetch('/api/hint', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: SESSION_ID })
+        body: JSON.stringify({ sessionId: activeSessionId })
       });
       const data = await res.json();
       if (!res.ok) {
@@ -240,6 +247,7 @@ function bindEvents() {
   investigationForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const investigation = investigationSelect.value;
+    if (!investigation) return;
     const version = encounterVersion;
     investigationSelect.disabled = true;
     requestInvestigationBtn.disabled = true;
@@ -249,7 +257,7 @@ function bindEvents() {
       const res = await fetch('/api/investigations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: SESSION_ID, investigation })
+        body: JSON.stringify({ sessionId: activeSessionId, investigation })
       });
       const data = await res.json();
       if (version !== encounterVersion) return;
@@ -356,7 +364,7 @@ function launchInterviewWorkspace(data) {
 function renderGuidedQuestionChips() {
   guidedQuestionsChips.innerHTML = '';
   if (activeGuidedQuestions.length === 0) {
-    guidedQuestionsChips.innerHTML = '<span class="muted-small">All starter guided questions used. Now type your own clinical follow-up questions below to earn up to 5/5 History Taking credit!</span>';
+    guidedQuestionsChips.innerHTML = `<span class="muted-small">All starter guided questions used. Now type your own clinical follow-up questions below to earn up to ${RUBRIC_SCALE_MAX}/${RUBRIC_SCALE_MAX} History Taking credit!</span>`;
     return;
   }
 
@@ -411,7 +419,7 @@ async function sendQuestionToPatient(questionText, isGuided) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        sessionId: SESSION_ID,
+        sessionId: activeSessionId,
         message: questionText,
         isGuidedQuestion: isGuided
       })
@@ -443,7 +451,7 @@ async function submitAndEvaluate() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        sessionId: SESSION_ID,
+        sessionId: activeSessionId,
         observations: observationsInput.value,
         differentials: differentialsInput.value,
         diagnosis: diagnosisInput.value
@@ -556,7 +564,7 @@ function renderConsultationReview(r) {
   pillsRow.innerHTML = areaDefs
     .map(([key, label]) => {
       const score = areas[key]?.score;
-      const shown = Number.isInteger(score) ? `${score}/4` : 'Not enough evidence';
+      const shown = Number.isInteger(score) ? `${score}/${RUBRIC_SCALE_MAX}` : 'Not enough evidence';
       return `<div class="comp-pill"><strong>${shown}</strong> ${label}</div>`;
     })
     .join('');
@@ -568,9 +576,8 @@ function renderConsultationReview(r) {
     const card = document.createElement('article');
     card.className = 'rubric-area-card';
     const heading = document.createElement('h3');
-    const score = document.createElement('span');
-    score.textContent = Number.isInteger(area.score) ? `${area.score}/4` : 'Not enough evidence';
-    heading.textContent = `${label} · ${score.textContent}`;
+    const scoreText = Number.isInteger(area.score) ? `${area.score}/${RUBRIC_SCALE_MAX}` : 'Not enough evidence';
+    heading.textContent = `${label} · ${scoreText}`;
     card.appendChild(heading);
     const fields = [
       ['What you did well', area.whatWentWell],
@@ -599,7 +606,7 @@ function renderConsultationReview(r) {
 }
 
 // ============================================================================
-// PROGRESS RECORD (0 TO 5 SCALE, ZERO NEGATIVE MARKS)
+// PROGRESS RECORD (UNIFIED 0 TO 4 RUBRIC SCALE, ZERO NEGATIVE MARKS)
 // ============================================================================
 function getStoredProgress() {
   try {
@@ -615,6 +622,7 @@ function saveEncounterToProgress(report) {
   records.push({
     supportLevel: report.supportLevel,
     supportActionsUsed: report.supportActionsUsed,
+    scaleMax: RUBRIC_SCALE_MAX,
     scores: {
       historyTaking: safeScoreNumber(s.historyTaking),
       observation: safeScoreNumber(s.observation),
@@ -638,10 +646,10 @@ function renderProgressDashboard() {
 
   if (advRecords.length > 0) {
     const avgInd = averageScore(advRecords, 'independentApplication');
-    document.getElementById('kpiIndependenceIndex').textContent = avgInd === null ? 'Not enough evidence' : `${avgInd.toFixed(1)} / 5`;
+    document.getElementById('kpiIndependenceIndex').textContent = avgInd === null ? 'Not enough evidence' : `${avgInd.toFixed(1)} / ${RUBRIC_SCALE_MAX}`;
     document.getElementById('advancedTrajectoryBox').textContent = avgInd === null
       ? `Completed ${advRecords.length} Advanced session(s), but there is not enough evidence to average independence scores.`
-      : `Completed ${advRecords.length} Advanced session(s) with an average independent reasoning indicator of ${avgInd.toFixed(1)} / 5.`;
+      : `Completed ${advRecords.length} Advanced session(s) with an average independent reasoning indicator of ${avgInd.toFixed(1)} / ${RUBRIC_SCALE_MAX}.`;
   } else {
     document.getElementById('kpiIndependenceIndex').textContent = '—';
     document.getElementById('advancedTrajectoryBox').textContent =
@@ -679,7 +687,7 @@ function renderProgressDashboard() {
           <div class="radio-title">${lvl.key}</div>
           <div class="kpi-sub">${lvl.sub}</div>
           <div style="margin-top:8px;font-size:0.9rem;"><strong>${count}</strong> encounter(s)</div>
-          <div style="font-size:0.9rem;"><strong>${avgReason === null ? 'Not enough evidence' : `${avgReason.toFixed(1)} / 5`}</strong> reasoning score</div>
+          <div style="font-size:0.9rem;"><strong>${avgReason === null ? 'Not enough evidence' : `${avgReason.toFixed(1)} / ${RUBRIC_SCALE_MAX}`}</strong> reasoning score</div>
           <div class="kpi-sub">Average clues: <strong>${avgClues}</strong></div>
         </div>
       `;
@@ -706,7 +714,7 @@ function renderProgressDashboard() {
             <div class="skill-bar-track">
               <div class="skill-bar-fill" style="width: 0%"></div>
             </div>
-            <div class="skill-meta">0.0 / 5 · No sessions recorded yet.</div>
+            <div class="skill-meta">0.0 / ${RUBRIC_SCALE_MAX} · No sessions recorded yet.</div>
           </div>
         `;
       }
@@ -720,16 +728,16 @@ function renderProgressDashboard() {
           </div>
         `;
       }
-      const pct = Math.min(100, Math.round((avg / 5) * 100));
+      const pct = Math.min(100, Math.round((avg / RUBRIC_SCALE_MAX) * 100));
       const statusLabel =
-        avg >= 3.2 ? 'Developing competency.' : 'Priority focus area for further practice.';
+        avg >= 2.6 ? 'Developing competency.' : 'Priority focus area for further practice.';
       return `
         <div class="skill-row">
           <div class="skill-name">${sk.label}</div>
           <div class="skill-bar-track">
             <div class="skill-bar-fill" style="width: ${pct}%"></div>
           </div>
-          <div class="skill-meta">${avg.toFixed(1)} / 5 · ${statusLabel}</div>
+          <div class="skill-meta">${avg.toFixed(1)} / ${RUBRIC_SCALE_MAX} · ${statusLabel}</div>
         </div>
       `;
     })
