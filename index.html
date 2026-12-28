@@ -23,16 +23,16 @@
                 <button id="navProgressBtn" class="nav-tab">My progress</button>
             </nav>
 
-            <div id="aiStatusPill" class="status-pill">
+            <button type="button" id="aiStatusPill" class="status-pill" title="Click to re-check AI connection">
                 <span id="aiStatusDot" class="status-dot"></span>
                 <span id="statusText">Checking AI...</span>
-            </div>
+            </button>
         </div>
     </header>
 
     <main class="main-container">
         <!-- ================================================================== -->
-        <!-- VIEW 1: CARDIOLOGY PRACTICE SETUP                                         -->
+        <!-- VIEW 1: CARDIOLOGY PRACTICE SETUP                                  -->
         <!-- ================================================================== -->
         <section id="setupView" class="view-section">
             <div class="hero-block">
@@ -42,20 +42,49 @@
                     Choose a support level for a fictional Cardiology case. Review status is shown with each case.
                 </p>
             </div>
-            <p id="caseReadinessMessage" class="muted-small" role="status"></p>
+
+            <div id="setupNoticeBanner" class="inline-notice hidden" role="alert"></div>
 
             <div class="setup-grid">
-                <div class="setup-card">
+                <div class="setup-card setup-overview-card">
                     <div class="step-header">
+                        <span class="step-number">01</span>
                         <div>
-                            <h2>Cardiology cases</h2>
-                            <p class="step-sub">Practise taking a history for chest pain, heart rhythm symptoms, heart failure, and vascular presentations.</p>
+                            <h2>Cardiology case bank</h2>
+                            <p class="step-sub">Practise taking a history for chest pain, heart rhythm symptoms, heart failure, cardiomyopathy, and vascular presentations.</p>
                         </div>
+                    </div>
+
+                    <div id="difficultyCountsRow" class="difficulty-counts-row">
+                        <div class="mini-stat-box">
+                            <span class="mini-stat-label">Beginner</span>
+                            <strong id="countBeginner" class="mini-stat-val">—</strong>
+                        </div>
+                        <div class="mini-stat-box">
+                            <span class="mini-stat-label">Intermediate</span>
+                            <strong id="countIntermediate" class="mini-stat-val">—</strong>
+                        </div>
+                        <div class="mini-stat-box">
+                            <span class="mini-stat-label">Advanced</span>
+                            <strong id="countAdvanced" class="mini-stat-val">—</strong>
+                        </div>
+                    </div>
+
+                    <p id="caseReadinessMessage" class="readiness-callout" role="status">Checking available Cardiology cases...</p>
+
+                    <div class="session-guide-box">
+                        <h3>How each session works</h3>
+                        <ol class="session-guide-list">
+                            <li><strong>Take a focused history</strong> — up to 30 turns and 30 minutes per patient.</li>
+                            <li><strong>Order exams &amp; tests</strong> — request only findings documented for the active case.</li>
+                            <li><strong>Formulate your assessment</strong> — document observations, differentials, and a working diagnosis for 0–4 rubric feedback.</li>
+                        </ol>
                     </div>
                 </div>
 
                 <div class="setup-card">
                     <div class="step-header">
+                        <span class="step-number">02</span>
                         <div>
                             <h2>Choose your support level</h2>
                             <p class="step-sub">You can choose a different level next time.</p>
@@ -93,7 +122,7 @@
 
                     <div class="setup-actions">
                         <button id="startConsultationBtn" class="btn-primary-teal full-width">
-                            📂 Load Dataset Case & Start Consultation →
+                            📂 Start Cardiology case →
                         </button>
                     </div>
                 </div>
@@ -107,11 +136,12 @@
             <div class="encounter-header-card">
                 <div class="encounter-top-row">
                     <div>
-                        <span id="activeDeptBadge" class="dept-pill">Cardiology · Dataset case</span>
+                        <span id="activeDeptBadge" class="dept-pill">Cardiology · Prototype draft</span>
                         <h2 id="activeCaseTitle" class="encounter-title">Generating Patient...</h2>
                         <p id="activePatientPersona" class="encounter-persona">—</p>
                     </div>
                     <div class="encounter-right-meta">
+                        <span id="sessionTimerBadge" class="counter-pill" aria-label="Time remaining">30:00 left</span>
                         <span id="activeSupportBadge" class="support-mode-pill">Beginner · Guided learning</span>
                         <button id="backToSetupBtn" class="btn-ghost">New case or level</button>
                     </div>
@@ -135,7 +165,7 @@
                             <h3>Patient Interview</h3>
                             <p class="muted-small">The tutor tracks uncovered case facts and chooses a bounded next action after each question.</p>
                         </div>
-                        <span id="questionsCountBadge" class="counter-pill">0 valid questions</span>
+                        <span id="questionsCountBadge" class="counter-pill">0 valid questions · 0/30 turns</span>
                     </div>
 
                     <div id="chatMessages" class="chat-messages"></div>
@@ -180,7 +210,7 @@
                     <section id="investigationsPanel" class="investigations-panel hidden" aria-labelledby="investigationsHeading">
                         <h3 id="investigationsHeading">Exam and investigations</h3>
                         <form id="investigationForm">
-                            <label for="investigationSelect">Choose an exam or test</label>
+                            <label for="investigationSelect" class="field-helper">Choose an exam or test documented for this case</label>
                             <div class="investigation-controls">
                                 <select id="investigationSelect" required></select>
                                 <button id="requestInvestigationBtn" type="submit" class="btn-outline-teal btn-sm">Request result</button>
@@ -220,6 +250,8 @@
                                placeholder="Enter your provisional assessment..." />
                     </div>
 
+                    <div id="evaluationStatusMessage" class="inline-notice hidden" role="alert"></div>
+
                     <button id="submitConsultationBtn" class="btn-primary-teal full-width">
                         Complete consultation & generate MedGemma review
                     </button>
@@ -228,7 +260,7 @@
         </section>
 
         <!-- ================================================================== -->
-        <!-- VIEW 3: CONSULTATION REVIEW (100% GENERATED BY MEDGEMMA, 0–4 RUBRIC SCALE)-->
+        <!-- VIEW 3: CONSULTATION REVIEW (100% GENERATED BY MEDGEMMA, 0–4 SCALE)-->
         <!-- ================================================================== -->
         <section id="reviewView" class="view-section hidden">
             <div class="review-top-header">
@@ -327,7 +359,7 @@
         </section>
 
         <!-- ================================================================== -->
-        <!-- VIEW 4: MY PROGRESS OVER TIME (0–4 RUBRIC SCALE)                          -->
+        <!-- VIEW 4: MY PROGRESS OVER TIME (0–4 RUBRIC SCALE)                   -->
         <!-- ================================================================== -->
         <section id="progressView" class="view-section hidden">
             <div class="review-top-header">

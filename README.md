@@ -5,9 +5,10 @@ A fictional Cardiology history-taking tutor using HTML, CSS, browser JavaScript,
 ## Start the demo
 
 1. Install Node.js 20 or newer if it is not already installed.
-2. Open PowerShell in this `demo` folder.
-3. Run `node server.js`.
-4. Open the URL printed in the terminal (normally `http://localhost:3000`). If that port is already occupied, the server tries the next available port and prints its URL.
+2. Open PowerShell in the `clinpath-demo` folder.
+3. Run `npm install` (or `npm.cmd install` if PowerShell script execution is restricted).
+4. Run `node server.js`.
+5. Open the URL printed in the terminal (normally `http://localhost:3000`). If that port is already occupied, the server tries the next available port and prints its URL.
 
 Ollama must be running with a compatible local model for the patient interview and consultation review.
 
@@ -65,7 +66,7 @@ Each of the 26 active cases has a shared row on **Case Dataset** for the diagnos
 
 The browser never receives the full workbook or answer key before evaluation. The interview shows the case ID and review status. The feedback shows the source title, calendar date, reviewer when recorded, and source link.
 
-Run `npm test` to check all 26 cases through the local API with simulated model replies. The tests exercise case rotation, exam and investigation requests, the diagnosis checks, and submission after the interview timer expires.
+Run `npm test` to check all 26 cases through the local API with simulated model replies, and `npm run lint` to run ESLint. The tests exercise case rotation, exam and investigation requests, the diagnosis checks, and submission after the interview timer expires.
 
 ## What the demo includes
 

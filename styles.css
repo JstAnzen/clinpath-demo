@@ -48,6 +48,7 @@ body {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 16px;
 }
 
 .brand {
@@ -116,11 +117,19 @@ body {
     padding: 7px 14px;
     border: 1px solid #b7dfd0;
     border-radius: 999px;
+    font-family: inherit;
     font-size: 0.84rem;
     font-weight: 600;
     color: #196146;
     background: #eefaf4;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: 0.15s ease;
 }
+
+    .status-pill:hover {
+        filter: brightness(0.97);
+    }
 
     .status-pill.offline {
         border-color: #f1b5b5;
@@ -134,6 +143,7 @@ body {
     border-radius: 50%;
     background-color: #16a34a;
     box-shadow: 0 0 6px rgba(22, 163, 74, 0.6);
+    flex-shrink: 0;
 }
 
     .status-dot.offline {
@@ -164,7 +174,7 @@ body {
 
 .hero-block {
     max-width: 780px;
-    margin-bottom: 32px;
+    margin-bottom: 24px;
 }
 
 .hero-title {
@@ -181,12 +191,23 @@ body {
     color: var(--text-secondary);
 }
 
+.inline-notice {
+    background: #fef2f2;
+    border: 1px solid #f1b5b5;
+    color: #991b1b;
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-bottom: 16px;
+}
+
 /* SETUP GRID */
 .setup-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 24px;
-    align-items: start;
+    align-items: stretch;
 }
 
 .setup-card {
@@ -195,6 +216,73 @@ body {
     border-radius: var(--radius-lg);
     padding: 28px;
     box-shadow: 0 2px 10px rgba(20, 40, 38, 0.03);
+    display: flex;
+    flex-direction: column;
+}
+
+.setup-overview-card {
+    gap: 18px;
+}
+
+.difficulty-counts-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+}
+
+.mini-stat-box {
+    background: var(--bg-page);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-md);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.mini-stat-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+.mini-stat-val {
+    font-size: 1.45rem;
+    font-weight: 800;
+    color: var(--teal-dark);
+}
+
+.readiness-callout {
+    background: #f4f9f7;
+    border: 1px solid #c5ddd7;
+    border-radius: var(--radius-md);
+    padding: 12px 15px;
+    font-size: 0.88rem;
+    color: var(--text-secondary);
+}
+
+.session-guide-box {
+    background: var(--bg-page);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-md);
+    padding: 16px 18px;
+    margin-top: auto;
+}
+
+.session-guide-box h3 {
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 10px;
+}
+
+.session-guide-list {
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 0.86rem;
+    color: var(--text-secondary);
 }
 
 .step-header {
@@ -202,6 +290,10 @@ body {
     align-items: flex-start;
     gap: 14px;
     margin-bottom: 20px;
+}
+
+.setup-overview-card .step-header {
+    margin-bottom: 0;
 }
 
 .step-number {
@@ -330,11 +422,19 @@ body {
     font-size: 0.88rem;
     font-weight: 600;
     cursor: pointer;
+    transition: 0.15s ease;
 }
 
     .btn-outline-teal:hover:not(:disabled) {
         background: var(--teal-soft);
     }
+
+.btn-sm {
+    padding: 7px 13px;
+    font-size: 0.82rem;
+    border-radius: 8px;
+    white-space: nowrap;
+}
 
 .btn-outline-dark {
     background: var(--bg-card);
@@ -356,6 +456,7 @@ body {
     font-size: 0.82rem;
     font-weight: 600;
     cursor: pointer;
+    white-space: nowrap;
 }
 
 .full-width {
@@ -382,6 +483,7 @@ button:disabled {
     align-items: flex-start;
     gap: 16px;
     margin-bottom: 14px;
+    flex-wrap: wrap;
 }
 
 .encounter-title {
@@ -399,6 +501,7 @@ button:disabled {
     display: flex;
     align-items: center;
     gap: 10px;
+    flex-wrap: wrap;
 }
 
 .support-mode-pill {
@@ -408,30 +511,45 @@ button:disabled {
     border-radius: 999px;
     font-size: 0.82rem;
     font-weight: 700;
+    white-space: nowrap;
 }
 
 .investigations-panel {
     border-bottom: 1px solid var(--border-light);
-    margin-bottom: 16px;
-    padding-bottom: 12px;
+    margin-bottom: 4px;
+    padding-bottom: 14px;
 }
 
 .investigations-panel h3 {
-    margin: 0 0 8px;
+    margin: 0 0 6px;
 }
 
 .investigation-controls {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-top: 4px;
+    margin-top: 6px;
 }
 
 .investigation-controls select {
     flex: 1 1 170px;
     min-width: 0;
-    padding: 8px;
+    padding: 9px 12px;
+    border: 1px solid var(--border-light);
+    border-radius: 10px;
+    background: var(--bg-page);
+    color: var(--text-primary);
     font: inherit;
+    font-size: 0.9rem;
+}
+
+.investigation-controls select:focus,
+.chat-form input:focus,
+.field-group textarea:focus,
+.field-group input:focus {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 1px;
+    border-color: var(--border-focus);
 }
 
 .investigations-panel dl,
@@ -440,11 +558,22 @@ button:disabled {
 }
 
 .investigations-panel dt {
-    font-weight: 600;
+    font-weight: 700;
+    font-size: 0.86rem;
+    color: var(--text-primary);
+}
+
+.investigations-panel dd {
+    font-size: 0.88rem;
+    color: var(--text-secondary);
 }
 
 .investigations-panel dl > div {
-    margin-top: 8px;
+    margin-top: 10px;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-page);
+    border: 1px solid var(--border-light);
 }
 
 .vitals-strip {
@@ -485,10 +614,16 @@ button:disabled {
     gap: 16px;
 }
 
+.chat-column,
+.reasoning-column {
+    min-width: 0;
+}
+
 .card-section-header {
     display: flex;
     justify-content: space-between;
-    align-items: center;
+    align-items: flex-start;
+    gap: 12px;
     padding-bottom: 12px;
     border-bottom: 1px solid var(--border-light);
 }
@@ -505,11 +640,19 @@ button:disabled {
     font-size: 0.78rem;
     font-weight: 700;
     color: var(--teal-dark);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.counter-pill.timer-warn {
+    background: #fef2f2;
+    color: #991b1b;
+    border: 1px solid #f1b5b5;
 }
 
 .chat-messages {
     min-height: 290px;
-    max-height: 380px;
+    max-height: 400px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -532,12 +675,6 @@ button:disabled {
         color: var(--text-primary);
     }
 
-        .chat-bubble.patient.gibberish-warn {
-            background: #fef2f2;
-            border-color: #f8b4b4;
-            color: #991b1b;
-        }
-
     .chat-bubble.doctor {
         align-self: flex-end;
         background: var(--teal-main);
@@ -552,10 +689,20 @@ button:disabled {
     padding: 14px;
 }
 
+.advanced-banner {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: var(--text-secondary);
+    font-size: 0.86rem;
+    font-weight: 600;
+}
+
 .support-box-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
     margin-bottom: 10px;
 }
 
@@ -588,7 +735,7 @@ button:disabled {
     transition: 0.15s ease;
 }
 
-    .guided-chip-btn:hover {
+    .guided-chip-btn:hover:not(:disabled) {
         border-color: var(--teal-main);
         background: var(--teal-soft);
     }
@@ -765,6 +912,11 @@ button:disabled {
     color: var(--text-secondary);
 }
 
+    .comp-pill strong {
+        color: var(--text-primary);
+        margin-right: 4px;
+    }
+
 .rubric-feedback-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -778,6 +930,10 @@ button:disabled {
     border-radius: var(--radius-md);
     padding: 18px;
 }
+
+    .rubric-area-card:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+    }
 
 .rubric-area-card h3 {
     margin: 0 0 8px;
@@ -813,11 +969,6 @@ button:disabled {
     border: 1px solid #ead8a7;
     color: #5d4c23;
 }
-
-    .comp-pill strong {
-        color: var(--text-primary);
-        margin-right: 4px;
-    }
 
 /* 6 FEEDBACK GRID CARDS */
 .feedback-grid {
@@ -996,6 +1147,8 @@ button:disabled {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
 }
 
 .clear-progress-btn {
@@ -1026,5 +1179,9 @@ button:disabled {
     .skill-row {
         grid-template-columns: 1fr;
         gap: 8px;
+    }
+
+    .topbar-inner {
+        flex-wrap: wrap;
     }
 }

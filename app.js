@@ -1,6 +1,8 @@
 const STORAGE_KEY = 'clinpath_ai_progress_v6';
 const PATIENT_VARIANTS_KEY = 'clinpath_last_patient_variants';
 const RUBRIC_SCALE_MAX = 4;
+const SESSION_DURATION_MS = 30 * 60 * 1000;
+const SESSION_MAX_TURNS = 30;
 
 function createSessionId() {
   return 'clinpath-' + Math.random().toString(36).substring(2, 11);
@@ -10,8 +12,12 @@ let activeSessionId = createSessionId();
 let selectedSupportLevel = 'Beginner';
 let activeGuidedQuestions = [];
 let datasetCasesAvailable = false;
+let aiOnline = false;
 let availableCasesByDifficulty = {};
 let encounterVersion = 0;
+let interviewEnded = false;
+let sessionStartedAt = 0;
+let sessionTimerId = null;
 
 // Views
 const setupView = document.getElementById('setupView');
@@ -28,6 +34,7 @@ const aiStatusDot = document.getElementById('aiStatusDot');
 const statusText = document.getElementById('statusText');
 
 // Setup Elements
+const setupNoticeBanner = document.getElementById('setupNoticeBanner');
 const supportLevelList = document.getElementById('supportLevelList');
 const startConsultationBtn = document.getElementById('startConsultationBtn');
 
@@ -36,6 +43,7 @@ const activeDeptBadge = document.getElementById('activeDeptBadge');
 const activeCaseTitle = document.getElementById('activeCaseTitle');
 const activePatientPersona = document.getElementById('activePatientPersona');
 const activeSupportBadge = document.getElementById('activeSupportBadge');
+const sessionTimerBadge = document.getElementById('sessionTimerBadge');
 const backToSetupBtn = document.getElementById('backToSetupBtn');
 
 const vBp = document.getElementById('vBp');
@@ -60,6 +68,7 @@ const sendQuestionBtn = document.getElementById('sendQuestionBtn');
 const observationsInput = document.getElementById('observationsInput');
 const differentialsInput = document.getElementById('differentialsInput');
 const diagnosisInput = document.getElementById('diagnosisInput');
+const evaluationStatusMessage = document.getElementById('evaluationStatusMessage');
 const submitConsultationBtn = document.getElementById('submitConsultationBtn');
 const investigationPanel = document.getElementById('investigationsPanel');
 const investigationForm = document.getElementById('investigationForm');
@@ -73,9 +82,65 @@ window.addEventListener('DOMContentLoaded', async () => {
   localStorage.removeItem('clinpath_ai_progress_v3');
   localStorage.removeItem('clinpath_ai_progress_v4');
   localStorage.removeItem('clinpath_ai_progress_v5');
-  await checkAiConnection();
   bindEvents();
+  await checkAiConnection();
 });
+
+function setNotice(node, message) {
+  if (!node) return;
+  if (message) {
+    node.textContent = message;
+    node.classList.remove('hidden');
+  } else {
+    node.textContent = '';
+    node.classList.add('hidden');
+  }
+}
+
+function stopSessionTimer() {
+  if (sessionTimerId !== null) {
+    clearInterval(sessionTimerId);
+    sessionTimerId = null;
+  }
+}
+
+function lockInterviewInputs(reasonText) {
+  interviewEnded = true;
+  chatQuestionInput.disabled = true;
+  sendQuestionBtn.disabled = true;
+  requestHintBtn.disabled = true;
+  investigationSelect.disabled = true;
+  requestInvestigationBtn.disabled = true;
+  guidedQuestionsChips.querySelectorAll('button').forEach(btn => { btn.disabled = true; });
+  if (reasonText) {
+    appendChatBubble('coach', reasonText);
+  }
+}
+
+function startSessionTimer(version) {
+  stopSessionTimer();
+  sessionStartedAt = Date.now();
+  const renderRemaining = () => {
+    if (version !== encounterVersion) {
+      stopSessionTimer();
+      return;
+    }
+    const remainingMs = Math.max(0, SESSION_DURATION_MS - (Date.now() - sessionStartedAt));
+    const totalSec = Math.ceil(remainingMs / 1000);
+    const mins = Math.floor(totalSec / 60);
+    const secs = String(totalSec % 60).padStart(2, '0');
+    sessionTimerBadge.textContent = remainingMs > 0 ? `${mins}:${secs} left` : 'Time up';
+    sessionTimerBadge.classList.toggle('timer-warn', remainingMs <= 5 * 60 * 1000);
+    if (remainingMs <= 0) {
+      stopSessionTimer();
+      if (!interviewEnded) {
+        lockInterviewInputs('The 30-minute interview limit has been reached. You can still complete and submit your Clinical Reasoning Record.');
+      }
+    }
+  };
+  renderRemaining();
+  sessionTimerId = setInterval(renderRemaining, 1000);
+}
 
 async function checkAiConnection() {
   startConsultationBtn.disabled = true;
@@ -83,21 +148,28 @@ async function checkAiConnection() {
     const res = await fetch('/api/status');
     const data = await res.json();
     availableCasesByDifficulty = data.availableCasesByDifficulty || {};
+    aiOnline = Boolean(data.online);
+    document.getElementById('countBeginner').textContent = availableCasesByDifficulty.Beginner ?? 0;
+    document.getElementById('countIntermediate').textContent = availableCasesByDifficulty.Intermediate ?? 0;
+    document.getElementById('countAdvanced').textContent = availableCasesByDifficulty.Advanced ?? 0;
     updateCaseReadiness();
-    if (data.online) {
+    if (aiOnline) {
       aiStatusPill.classList.remove('offline');
       aiStatusDot.classList.remove('offline');
       statusText.textContent = `AI Connected · ${data.model} · ${data.availableCaseCount || 0} Cardiology cases`;
+      setNotice(setupNoticeBanner, '');
     } else {
       aiStatusPill.classList.add('offline');
       aiStatusDot.classList.add('offline');
-      statusText.textContent = `AI Disconnected · ${data.availableCaseCount || 0} Cardiology cases · Run Ollama`;
+      statusText.textContent = `AI Disconnected · ${data.availableCaseCount || 0} Cardiology cases · Retry`;
     }
-  } catch (err) {
+  } catch {
+    aiOnline = false;
     aiStatusPill.classList.add('offline');
     aiStatusDot.classList.add('offline');
-    statusText.textContent = 'AI Disconnected';
-    document.getElementById('caseReadinessMessage').textContent = 'Could not check the Cardiology dataset status.';
+    statusText.textContent = 'AI Disconnected · Retry';
+    document.getElementById('caseReadinessMessage').textContent = 'Could not reach the local ClinPath server. Ensure node server.js is running.';
+    updateCaseReadiness();
   }
 }
 
@@ -105,19 +177,26 @@ function updateCaseReadiness() {
   const totalAvailable = Object.values(availableCasesByDifficulty).reduce((sum, count) => sum + Number(count || 0), 0);
   const levelCount = Number(availableCasesByDifficulty[selectedSupportLevel]) || 0;
   datasetCasesAvailable = levelCount > 0;
-  startConsultationBtn.disabled = !datasetCasesAvailable;
-  startConsultationBtn.textContent = datasetCasesAvailable
-    ? `📂 Start Cardiology case →`
-    : 'No complete cases at this level';
+  startConsultationBtn.disabled = !datasetCasesAvailable || !aiOnline;
+  if (!datasetCasesAvailable) {
+    startConsultationBtn.textContent = 'No complete cases at this level';
+  } else if (!aiOnline) {
+    startConsultationBtn.textContent = 'Start Ollama to begin practice';
+  } else {
+    startConsultationBtn.textContent = '📂 Start Cardiology case →';
+  }
   const message = totalAvailable === 0
-    ? `No complete Cardiology cases are available. Check the workbook for missing case, source, or review-status fields.`
+    ? 'No complete Cardiology cases are available. Check the workbook for missing case, source, or review-status fields.'
     : datasetCasesAvailable
-      ? `${levelCount} ${selectedSupportLevel} Cardiology case(s) available. Sessions rotate through these cases before repeating; check each case’s review status before practice.`
+      ? `${levelCount} ${selectedSupportLevel} Cardiology case(s) available. Sessions rotate through all cases and A/B variants before repeating.`
       : `No complete ${selectedSupportLevel} Cardiology cases are available. Choose another support level.`;
   document.getElementById('caseReadinessMessage').textContent = message;
 }
 
 function showView(viewName) {
+  if (viewName !== 'interview') {
+    stopSessionTimer();
+  }
   setupView.classList.add('hidden');
   interviewView.classList.add('hidden');
   reviewView.classList.add('hidden');
@@ -147,6 +226,7 @@ function bindEvents() {
   navPracticeBtn.addEventListener('click', () => showView('setup'));
   brandHomeBtn.addEventListener('click', () => showView('setup'));
   navProgressBtn.addEventListener('click', () => showView('progress'));
+  aiStatusPill.addEventListener('click', () => checkAiConnection());
   document.getElementById('backToPracticeBtn').addEventListener('click', () => showView('setup'));
   document.getElementById('continuePracticeCard').addEventListener('click', () => showView('setup'));
   backToSetupBtn.addEventListener('click', () => showView('setup'));
@@ -162,6 +242,7 @@ function bindEvents() {
   });
 
   startConsultationBtn.addEventListener('click', async () => {
+    setNotice(setupNoticeBanner, '');
     startConsultationBtn.disabled = true;
     startConsultationBtn.textContent = '⏳ Loading the Cardiology case...';
 
@@ -185,7 +266,8 @@ function bindEvents() {
 
       const data = await res.json();
       if (!res.ok) {
-        alert(data.error || 'Failed to generate AI case.');
+        setNotice(setupNoticeBanner, data.error || 'Failed to start the Cardiology case.');
+        await checkAiConnection();
         return;
       }
       await checkAiConnection();
@@ -198,18 +280,16 @@ function bindEvents() {
           // The current interview can continue without saving the variant.
         }
       }
-    } catch (err) {
-      alert('Could not reach local server. Ensure node server.js and Ollama are running.');
+    } catch {
+      setNotice(setupNoticeBanner, 'Could not reach local server. Ensure node server.js and Ollama are running.');
     } finally {
-      startConsultationBtn.disabled = !datasetCasesAvailable;
-      startConsultationBtn.textContent = datasetCasesAvailable
-        ? `📂 Start Cardiology case →`
-        : 'No complete cases at this level';
+      updateCaseReadiness();
     }
   });
 
   chatInputForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (interviewEnded) return;
     const q = chatQuestionInput.value.trim();
     if (!q) return;
     chatQuestionInput.value = '';
@@ -217,6 +297,8 @@ function bindEvents() {
   });
 
   requestHintBtn.addEventListener('click', async () => {
+    if (interviewEnded) return;
+    const version = encounterVersion;
     requestHintBtn.disabled = true;
     try {
       const res = await fetch('/api/hint', {
@@ -225,8 +307,10 @@ function bindEvents() {
         body: JSON.stringify({ sessionId: activeSessionId })
       });
       const data = await res.json();
+      if (version !== encounterVersion) return;
       if (!res.ok) {
-        alert(data.error || 'No hints remaining.');
+        appendChatBubble('coach', data.error || 'No hints remaining.');
+        if (res.status === 408 || res.status === 409) lockInterviewInputs();
         return;
       }
       appendAgentStep(data.agent);
@@ -237,15 +321,16 @@ function bindEvents() {
 
       const left = data.maxHints - data.hintsUsed;
       requestHintBtn.textContent = left > 0 ? `Request a hint (${left} left)` : 'All 5 hints used';
-      requestHintBtn.disabled = left <= 0;
-    } catch (err) {
-      requestHintBtn.disabled = false;
+      requestHintBtn.disabled = left <= 0 || interviewEnded;
+    } catch {
+      if (version === encounterVersion && !interviewEnded) requestHintBtn.disabled = false;
     }
   });
 
   submitConsultationBtn.addEventListener('click', submitAndEvaluate);
   investigationForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (interviewEnded) return;
     const investigation = investigationSelect.value;
     if (!investigation) return;
     const version = encounterVersion;
@@ -263,6 +348,7 @@ function bindEvents() {
       if (version !== encounterVersion) return;
       if (!res.ok) {
         investigationStatus.textContent = data.error || 'Could not request the result.';
+        if (res.status === 408) lockInterviewInputs();
         return;
       }
 
@@ -278,7 +364,7 @@ function bindEvents() {
     } catch {
       if (version === encounterVersion) investigationStatus.textContent = 'Could not request the result. Try again.';
     } finally {
-      if (version === encounterVersion) {
+      if (version === encounterVersion && !interviewEnded) {
         investigationSelect.disabled = false;
         requestInvestigationBtn.disabled = !Array.from(investigationSelect.options).some(option => !option.disabled);
       }
@@ -298,6 +384,9 @@ function bindEvents() {
 function launchInterviewWorkspace(data) {
   const c = data.caseData;
   encounterVersion += 1;
+  interviewEnded = false;
+  setNotice(evaluationStatusMessage, '');
+
   const investigationOptions = c.investigationOptions || [];
   const placeholder = new Option('Select an investigation', '', true, true);
   placeholder.disabled = true;
@@ -307,7 +396,14 @@ function launchInterviewWorkspace(data) {
   investigationStatus.textContent = '';
   investigationPanel.classList.toggle('hidden', investigationOptions.length === 0);
   requestInvestigationBtn.disabled = investigationOptions.length === 0;
-  questionsCountBadge.textContent = '0 valid questions · 0/30 turns';
+  questionsCountBadge.textContent = `0 valid questions · 0/${SESSION_MAX_TURNS} turns`;
+
+  chatQuestionInput.disabled = false;
+  chatQuestionInput.value = '';
+  sendQuestionBtn.disabled = false;
+  sendQuestionBtn.textContent = 'Ask patient';
+  submitConsultationBtn.disabled = false;
+  submitConsultationBtn.textContent = 'Complete consultation & generate MedGemma review';
 
   activeDeptBadge.textContent = c.departmentTag;
   activeCaseTitle.textContent = c.title;
@@ -359,6 +455,7 @@ function launchInterviewWorkspace(data) {
   }
 
   showView('interview');
+  startSessionTimer(encounterVersion);
 }
 
 function renderGuidedQuestionChips() {
@@ -372,8 +469,10 @@ function renderGuidedQuestionChips() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'guided-chip-btn';
+    btn.disabled = interviewEnded;
     btn.textContent = `→ "${qText}"`;
     btn.addEventListener('click', async () => {
+      if (interviewEnded) return;
       activeGuidedQuestions.splice(index, 1);
       renderGuidedQuestionChips();
       await sendQuestionToPatient(qText, true);
@@ -382,7 +481,6 @@ function renderGuidedQuestionChips() {
   });
 }
 
-// Always uses the normal chat-bubble style (no red error styling)
 function appendChatBubble(role, text) {
   const div = document.createElement('div');
   div.className = `chat-bubble ${role}`;
@@ -409,6 +507,7 @@ function appendAgentStep(agent) {
 }
 
 async function sendQuestionToPatient(questionText, isGuided) {
+  const version = encounterVersion;
   appendChatBubble('doctor', questionText);
 
   sendQuestionBtn.disabled = true;
@@ -425,24 +524,48 @@ async function sendQuestionToPatient(questionText, isGuided) {
       })
     });
     const data = await res.json();
+    if (version !== encounterVersion) return;
     if (!res.ok) {
-      appendChatBubble('patient', data.error || 'Error communicating with local AI.');
+      appendChatBubble('coach', data.error || 'Error communicating with local AI.');
+      if (res.status === 408 || res.status === 409 || res.status === 429) {
+        lockInterviewInputs();
+      }
       return;
     }
 
     appendAgentStep(data.agent);
     appendChatBubble(data.replyRole || 'patient', data.reply);
-    questionsCountBadge.textContent = `${data.validQuestionsCount || 0} valid question(s) · ${data.learnerTurnCount || 0}/30 turns`;
-  } catch (err) {
-    appendChatBubble('patient', 'Connection error with local MedGemma.');
+    const turns = data.learnerTurnCount || 0;
+    questionsCountBadge.textContent = `${data.validQuestionsCount || 0} valid question(s) · ${turns}/${SESSION_MAX_TURNS} turns`;
+    if (data.agent?.action === 'end_interview' || turns >= SESSION_MAX_TURNS) {
+      lockInterviewInputs();
+    }
+  } catch {
+    if (version === encounterVersion) {
+      appendChatBubble('coach', 'Connection error with local MedGemma.');
+    }
   } finally {
-    sendQuestionBtn.disabled = false;
-    sendQuestionBtn.textContent = 'Ask patient';
-    chatQuestionInput.focus();
+    if (version === encounterVersion) {
+      sendQuestionBtn.textContent = 'Ask patient';
+      if (!interviewEnded) {
+        sendQuestionBtn.disabled = false;
+        chatQuestionInput.focus();
+      }
+    }
   }
 }
 
 async function submitAndEvaluate() {
+  setNotice(evaluationStatusMessage, '');
+  if (!diagnosisInput.value.trim()) {
+    const proceed = window.confirm('You have not entered a provisional assessment yet. Submit your consultation anyway?');
+    if (!proceed) {
+      diagnosisInput.focus();
+      return;
+    }
+  }
+
+  const version = encounterVersion;
   submitConsultationBtn.disabled = true;
   submitConsultationBtn.textContent = '⏳ MedGemma is generating your Consultation Review...';
 
@@ -458,18 +581,24 @@ async function submitAndEvaluate() {
       })
     });
     const report = await res.json();
+    if (version !== encounterVersion) return;
     if (!res.ok) {
-      alert(report.error || 'Evaluation failed.');
+      setNotice(evaluationStatusMessage, report.error || 'Evaluation failed.');
       return;
     }
+    stopSessionTimer();
     saveEncounterToProgress(report);
     renderConsultationReview(report);
     showView('review');
   } catch {
-    alert('Could not receive the consultation review. Your notes are still here. Try submitting again.');
+    if (version === encounterVersion) {
+      setNotice(evaluationStatusMessage, 'Could not receive the consultation review. Your notes are still here—try submitting again.');
+    }
   } finally {
-    submitConsultationBtn.disabled = false;
-    submitConsultationBtn.textContent = 'Complete consultation & generate MedGemma review';
+    if (version === encounterVersion) {
+      submitConsultationBtn.disabled = false;
+      submitConsultationBtn.textContent = 'Complete consultation & generate MedGemma review';
+    }
   }
 }
 
@@ -612,7 +741,7 @@ function getStoredProgress() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw);
-  } catch (e) {}
+  } catch {}
   return [];
 }
 

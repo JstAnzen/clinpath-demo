@@ -128,7 +128,8 @@
     ],
     "aliases": [
       "crescendo angina",
-      "unstable coronary angina"
+      "unstable coronary angina",
+      "acute unstable angina"
     ],
     "findings": {
       "exam": "No reproducible chest-wall tenderness. Lungs are clear.",
@@ -167,7 +168,8 @@
     ],
     "aliases": [
       "heart failure with preserved EF",
-      "heart failure with preserved left ventricular ejection fraction"
+      "heart failure with preserved left ventricular ejection fraction",
+      "diastolic heart failure"
     ],
     "findings": {
       "exam": "Mild bilateral dependent ankle edema. Lungs are clear at rest.",
@@ -189,7 +191,8 @@
       "AF",
       "AFib",
       "atrial fibrillation with rapid ventricular response",
-      "AF with RVR"
+      "AF with RVR",
+      "a-fib"
     ],
     "findings": {
       "exam": "Pulse is rapid and irregularly irregular. No focal neurologic deficit on brief examination.",
@@ -208,7 +211,9 @@
     "aliases": [
       "atrial flutter",
       "typical flutter",
-      "typical atrial flutter with 2:1 conduction"
+      "typical atrial flutter with 2:1 conduction",
+      "2:1 atrial flutter",
+      "aflutter"
     ],
     "findings": {
       "exam": "Rapid regular pulse. No signs of pulmonary congestion.",
@@ -289,7 +294,10 @@
       "complete AV block",
       "third-degree heart block",
       "third-degree AV block",
-      "third-degree atrioventricular block"
+      "third-degree atrioventricular block",
+      "3rd degree AV block",
+      "3rd-degree AV block",
+      "3rd degree heart block"
     ],
     "findings": {
       "exam": "Pulse is slow and regular at 32 bpm. Patient is alert after the event.",
@@ -432,7 +440,10 @@
       "Have you experienced anything like this before?"
     ],
     "aliases": [
-      "pericarditis"
+      "pericarditis",
+      "viral pericarditis",
+      "acute viral pericarditis",
+      "acute idiopathic pericarditis"
     ],
     "findings": {
       "exam": "Pericardial friction rub is audible.",
@@ -529,7 +540,9 @@
     "aliases": [
       "myocarditis",
       "acute post-viral myocarditis",
-      "post-viral myocarditis"
+      "post-viral myocarditis",
+      "viral myocarditis",
+      "acute viral myocarditis"
     ],
     "findings": {
       "exam": "Patient is alert. No crackles or peripheral edema are documented.",

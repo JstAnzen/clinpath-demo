@@ -1,1 +1,8 @@
 node_modules/
+.vs/
+.env
+.env.local
+mock-ai.js
+*.zip
+.DS_Store
+Thumbs.db
