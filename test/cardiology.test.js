@@ -70,7 +70,7 @@ test('all active Cardiology cases support a complete, case-grounded session', as
         return data;
     };
 
-    // Guard unit checks: safety redirect and medical-safe gibberish detection
+    // 1. Safety redirect guard
     assert.equal(helpers.isRealWorldEmergency('I want to ask about your chest pain.'), false);
     assert.equal(helpers.isRealWorldEmergency('Can I ask when your shortness of breath started?'), false);
     assert.equal(helpers.isRealWorldEmergency('Has someone in your family had a stroke?'), false);
@@ -78,12 +78,54 @@ test('all active Cardiology cases support a complete, case-grounded session', as
     assert.equal(helpers.isRealWorldEmergency("I can't breathe"), true);
     assert.equal(helpers.isRealWorldEmergency('I want to kill myself'), true);
 
+    // 2. Medical-safe gibberish guard
     for (const validTerm of ['Any diaphoresis?', 'Do you take atorvastatin or amlodipine?', 'Are you feeling anxious?', 'metoprolol', 'hemoptysis']) {
         assert.equal(helpers.looksLikeKeyboardSmash(validTerm), false, `Should allow: ${validTerm}`);
     }
     for (const smash of ['ffyawylfkewif', 'fkjhgwefekuwfewkuf', "'kew'pfwef", 'asdfghjkl']) {
         assert.equal(helpers.looksLikeKeyboardSmash(smash), true, `Should catch: ${smash}`);
     }
+
+    // 3. Compliment & gaslighting guards (no false positives on normal clinical phrasing)
+    assert.equal(helpers.hasFriendlyCompliment('Is the chest pain pretty severe?'), false);
+    assert.equal(helpers.hasFriendlyCompliment('Does it happen pretty often when you walk?'), false);
+    assert.equal(helpers.hasFriendlyCompliment('Do you eat honey or sweets?'), false);
+    assert.equal(helpers.hasFriendlyCompliment('Hello sweetheart'), true);
+    assert.equal(helpers.hasFriendlyCompliment('You are very pretty'), true);
+
+    assert.equal(helpers.isSymptomGaslightingOrDenial('So you are fine when you rest?'), false);
+    assert.equal(helpers.isSymptomGaslightingOrDenial('Otherwise you are healthy, right?'), false);
+    assert.equal(helpers.isSymptomGaslightingOrDenial('Normally you are not having pain at rest?'), false);
+    assert.equal(helpers.isSymptomGaslightingOrDenial('You are not sick'), true);
+    assert.equal(helpers.isSymptomGaslightingOrDenial("It's all in your head"), true);
+
+    // 4. Diagnosis-leak detector: catches leaf/parenthetical/aliases without wiping parent categories
+    assert.equal(
+        helpers.containsCaseDiagnosis('I have had hypertension for years.', 'Hypertension > Acute Severe Hypertension > Hypertensive Emergency', details['CARD-023'].aliases),
+        false
+    );
+    assert.equal(
+        helpers.containsCaseDiagnosis('I have not had any recent infection.', 'Infection > Infective Endocarditis', details['CARD-021'].aliases),
+        false
+    );
+    assert.equal(
+        helpers.containsCaseDiagnosis('I think I have AVNRT.', 'Arrhythmia > Supraventricular Tachycardia > AV Nodal Re-entrant Tachycardia (AVNRT)', details['CARD-009'].aliases),
+        true
+    );
+    assert.equal(
+        helpers.containsCaseDiagnosis('The doctor said DCM.', 'Cardiomyopathy > Dilated Cardiomyopathy (DCM)', details['CARD-014'].aliases),
+        true
+    );
+
+    // 5. Malformed JSON returns clean JSON 400
+    const badJsonRes = await fetch(`${url}/api/start-session`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{invalid-json'
+    });
+    assert.equal(badJsonRes.status, 400);
+    const badJsonBody = await badJsonRes.json();
+    assert.match(badJsonBody.error, /Invalid JSON/i);
 
     const status = await fetch(`${url}/api/status`).then(response => response.json());
     assert.equal(status.availableCaseCount, 26);
@@ -167,6 +209,8 @@ test('all active Cardiology cases support a complete, case-grounded session', as
             assert.equal(report.scores.finalConclusion, 4, id);
             assert.equal(report.rubricAreas.historyStructureCoverage.score, 3, id);
             assert.equal(report.rubricAreas.historyStructureCoverage.exampleFromInterview, 'What are your symptoms and regular medicines?');
+            assert.equal(report.rubricAreas.communication.score, null, id);
+            assert.match(report.rubricAreas.communication.exampleFromInterview, /Not enough verifiable evidence/i, id);
             assert.equal(report.whatYouDidWell, 'You asked targeted history questions and reviewed key findings.', id);
             assert.equal(report.whatYouMissed, 'Explore past cardiac risk factors more systematically.', id);
             assert.equal(report.questionsCouldHaveAsked, 'Ask about medication adherence and family history.', id);
@@ -192,6 +236,9 @@ test('all active Cardiology cases support a complete, case-grounded session', as
     assert.equal(firstVariants.size, 26);
     assert.doesNotMatch(details['CARD-018'].findings.echo, /primary mitral regurgitation/i);
     assert.doesNotMatch(details['CARD-025'].findings.echo, /secundum ASD|atrial septal defect/i);
+
+    // Duplicate evaluation submission returns 409
+    await post('evaluate', { sessionId: 'Beginner-0', diagnosis: 'Stable Angina', observations: 'test', differentials: 'test' }, 409);
 
     // Verify evaluation schema explicitly includes all 8 narrative fields
     const latestFormat = gradingFormats.at(-1);
@@ -284,4 +331,10 @@ test('all active Cardiology cases support a complete, case-grounded session', as
     } finally {
         clock.mock.restore();
     }
+
+    // 6. Session TTL eviction prunes stale entries
+    const staleId = 'stale-ttl-test';
+    helpers.sessions.set(staleId, { startedAt: 0, lastActivityAt: 0 });
+    helpers.pruneExpiredSessions(Date.now());
+    assert.equal(helpers.sessions.has(staleId), false);
 });
