@@ -23,7 +23,7 @@ let allRubricExpanded = false;
 let currentTurnCount = 0;
 let differentialRevisions = [];
 let activeAiConfig = loadSavedAiConfig();
-let serverMeta = { serverGeminiConfigured: false, serverGeminiModel: 'gemini-2.5-flash', ollamaBaseUrl: 'http://localhost:11434', localModels: [] };
+let serverMeta = { serverGeminiConfigured: false, serverGeminiModel: 'gemini-4-hydrogen', ollamaBaseUrl: 'http://localhost:11434', localModels: [] };
 let modalSelectedProvider = 'server_gemini';
 let deferredInstallPrompt = null;
 
@@ -280,7 +280,7 @@ async function checkAiConnection() {
     availableCasesByDifficulty = data.availableCasesByDifficulty || {};
     serverMeta = {
       serverGeminiConfigured: Boolean(data.serverGeminiConfigured),
-      serverGeminiModel: data.serverGeminiModel || 'gemini-2.5-flash',
+      serverGeminiModel: data.serverGeminiModel || 'gemini-4-hydrogen',
       ollamaBaseUrl: data.ollamaBaseUrl || 'http://localhost:11434',
       localModels: Array.isArray(data.localModels) ? data.localModels : []
     };
@@ -681,13 +681,13 @@ function selectModalProvider(provider, autoScan) {
   if (provider === 'server_gemini') {
     aiModelInput.placeholder = serverMeta.serverGeminiModel || 'gemini-2.5-flash';
     aiModelInput.value = sameAsSaved ? activeAiConfig.model : '';
-    populateModelDropdown([serverMeta.serverGeminiModel, 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'].filter((v, i, a) => v && a.indexOf(v) === i), aiModelInput.value || serverMeta.serverGeminiModel);
+    populateModelDropdown(['gemini-4-hydrogen'].filter((v, i, a) => v && a.indexOf(v) === i), aiModelInput.value || 'gemini-4-hydrogen');
   } else if (provider === 'custom_gemini') {
     aiApiKeyOptional.textContent = '(required)';
     aiApiKeyInput.value = sameAsSaved ? activeAiConfig.apiKey : '';
-    aiModelInput.placeholder = 'gemini-2.5-flash';
-    aiModelInput.value = sameAsSaved && activeAiConfig.model ? activeAiConfig.model : 'gemini-2.5-flash';
-    populateModelDropdown(['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'], aiModelInput.value);
+    aiModelInput.placeholder = 'gemini-4-hydrogen';
+    aiModelInput.value = sameAsSaved && activeAiConfig.model ? activeAiConfig.model : 'gemini-4-hydrogen';
+    populateModelDropdown(['gemini-4-hydrogen'], aiModelInput.value);
   } else if (provider === 'ollama') {
     aiBaseUrlInput.placeholder = serverMeta.ollamaBaseUrl || 'http://localhost:11434';
     aiBaseUrlInput.value = sameAsSaved && activeAiConfig.baseUrl ? activeAiConfig.baseUrl : serverMeta.ollamaBaseUrl;

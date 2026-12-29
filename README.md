@@ -23,7 +23,7 @@ A fictional Cardiology OSCE history-taking and clinical reasoning simulator powe
 ### 1. Deploy on Render (Free Web Service)
 1. Push this repository to GitHub.
 2. On [Render](https://render.com), click **New → Blueprint** (uses `render.yaml`) or **New → Web Service** linked to your repo (`npm install` / `node server.js`).
-3. Set `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-2.5-flash` in Render's **Environment Variables** tab.
+3. Set `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-4-hydrogen` in Render's **Environment Variables** tab.
 4. Deploy to receive a permanent `https://` link.
 
 ### 2. Install as an Android App
