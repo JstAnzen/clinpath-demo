@@ -3198,115 +3198,88 @@ button:disabled {
 }
 
 /* ========================================================================== */
-/* CLINICAL DARK MODE PALETTE — OPTION 2: CARDIAC CONSOLE (OLED DARK)         */
-/* Near-black OLED monitor canvas, faint hero ECG grid, telemetry ice-blue    */
+/* CLINICAL DARK MODE PALETTE — OPTION 3: DEEP INK NAVY                       */
+/* Anchored to ClinPath's signature midnight navy, parchment type & cerulean  */
 /* ========================================================================== */
 :root[data-theme="dark"] {
     color-scheme: dark;
 
-    --bg-canvas: #06080b;
-    --bg-paper: #0c1118;
-    --bg-subtle: #111822;
-    --bg-hover: #172130;
-    --border-hairline: #1c2736;
-    --border-strong: #2d3f57;
+    --bg-canvas: #08101c;
+    --bg-paper: #0f1a2b;
+    --bg-subtle: #152338;
+    --bg-hover: #1c2e48;
+    --border-hairline: #1f334f;
+    --border-strong: #324f78;
 
-    --ink-primary: #f1f5f9;
-    --ink-secondary: #a7b8cc;
-    --ink-muted: #70859e;
+    --ink-primary: #f2efe9;
+    --ink-secondary: #b7c5da;
+    --ink-muted: #7f94b4;
 
-    --navy-main: #2573eb;
-    --navy-hover: #1d62cc;
-    --navy-soft: #0c2238;
-    --navy-border: #255a8a;
+    --navy-main: #3b82d6;
+    --navy-hover: #2d72c4;
+    --navy-soft: #132947;
+    --navy-border: #2f5b94;
 
-    --pulse-crimson: #f43f5e;
-    --pulse-soft: #281018;
-    --pulse-border: #6e1f33;
+    --pulse-crimson: #f87171;
+    --pulse-soft: #2a141c;
+    --pulse-border: #6d2635;
 
-    --verified-green: #34d399;
-    --verified-bg: #09231b;
-    --verified-border: #1b5442;
+    --verified-green: #4ade80;
+    --verified-bg: #0e261d;
+    --verified-border: #215742;
 
     --amber-ink: #fbbf24;
-    --amber-bg: #261b0a;
-    --amber-border: #634614;
+    --amber-bg: #291f0e;
+    --amber-border: #694c19;
 
-    --monitor-bg: #030507;
-    --monitor-cell: #0a1017;
-    --monitor-border: #182332;
+    --monitor-bg: #050a12;
+    --monitor-cell: #0b1422;
+    --monitor-border: #1a2c46;
 }
 
 [data-theme="dark"] .topbar {
-    background: rgba(6, 8, 11, 0.88);
+    background: rgba(8, 16, 28, 0.90);
 }
 
 [data-theme="dark"] .brand-mark {
-    background: #102033;
-    border: 1px solid #223b59;
-    color: #38bdf8;
-}
-
-[data-theme="dark"] .nav-tab.active {
-    color: #38bdf8;
-}
-
-[data-theme="dark"] .nav-tab.active::after {
-    background: #38bdf8;
+    background: #162b49;
+    border: 1px solid #2b4d7c;
+    color: #f2efe9;
 }
 
 [data-theme="dark"] .theme-toggle-track {
-    background: #0c1b2c;
-    border-color: #1f486e;
+    background: #12243d;
+    border-color: #2b4c78;
 }
 
 [data-theme="dark"] .theme-toggle-thumb {
-    background: #38bdf8;
-    color: #06101b;
-    box-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
-}
-
-[data-theme="dark"] .setup-editorial {
-    background-image:
-        linear-gradient(to right, rgba(56, 189, 248, 0.032) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(56, 189, 248, 0.032) 1px, transparent 1px);
-    background-size: 24px 24px;
-    border-radius: var(--radius-lg);
+    background: #3b82d6;
+    color: #f8fafc;
+    box-shadow: 0 1px 10px rgba(59, 130, 214, 0.50);
 }
 
 [data-theme="dark"] .setup-sheet,
 [data-theme="dark"] .encounter-banner,
 [data-theme="dark"] .verdict-sheet,
 [data-theme="dark"] .ai-modal {
-    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+    box-shadow: 0 16px 42px rgba(3, 8, 16, 0.58);
 }
 
 [data-theme="dark"] .radio-card:hover,
 [data-theme="dark"] .provider-option:hover,
 [data-theme="dark"] .rubric-item-trigger:hover {
-    background: #101925;
+    background: #142338;
 }
 
 [data-theme="dark"] .radio-card.selected,
 [data-theme="dark"] .provider-option.selected {
-    background: #0c1f33;
-    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.28);
-}
-
-[data-theme="dark"] .radio-card.selected::before,
-[data-theme="dark"] .provider-option.selected::before {
-    background: #38bdf8;
-}
-
-[data-theme="dark"] .pace-pill.active {
-    background: #0ea5e9;
-    color: #04101c;
+    background: #142945;
 }
 
 [data-theme="dark"] .chat-bubble.patient,
 [data-theme="dark"] .typing-indicator,
 [data-theme="dark"] .lab-results-list > div {
-    background: #101722;
+    background: #132136;
 }
 
 [data-theme="dark"] .reasoning-field textarea,
@@ -3317,51 +3290,59 @@ button:disabled {
 [data-theme="dark"] .field-group select,
 [data-theme="dark"] .field-group textarea,
 [data-theme="dark"] .custom-case-modal select {
-    background: #080c12;
+    background: #0a1424;
     color: var(--ink-primary);
     border-color: var(--border-hairline);
 }
 
 [data-theme="dark"] .verdict-head {
-    background: #0f1621;
+    background: #132033;
 }
 
 [data-theme="dark"] .rubric-item-body {
-    background: #090e15;
+    background: #0c1626;
     border-top-color: var(--border-hairline);
 }
 
 [data-theme="dark"] .modal-footer {
-    background: #080c12;
+    background: #0a1424;
 }
 
 [data-theme="dark"] .modal-backdrop {
-    background: rgba(2, 4, 7, 0.80);
+    background: rgba(4, 9, 17, 0.78);
 }
 
 [data-theme="dark"] .clue-item.uncovered {
-    background: #091d16;
+    background: #0f241d;
 }
 
 [data-theme="dark"] .btn-banner-retry:hover {
-    background: #36260d;
+    background: #3a2b13;
 }
 
 [data-theme="dark"] .btn-escalate:hover:not(:disabled),
 [data-theme="dark"] .btn-danger {
-    background: #e11d48;
-    border-color: #e11d48;
+    background: #dc2626;
+    border-color: #dc2626;
     color: #ffffff;
 }
 
+[data-theme="dark"] .ecg-divider {
+    border-radius: var(--radius-md);
+    background-image:
+        linear-gradient(to right, rgba(59, 130, 214, 0.055) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(59, 130, 214, 0.055) 1px, transparent 1px);
+    background-size: 18px 18px;
+}
+
 [data-theme="dark"] .ecg-track {
-    stroke: #1c2a3a;
+    stroke: #223857;
 }
 
 [data-theme="dark"] .ecg-trace {
-    stroke: #f43f5e;
-    stroke-opacity: 0.96;
-    filter: drop-shadow(0 0 7px rgba(244, 63, 94, 0.65));
+    stroke: #ef4444;
+    stroke-opacity: 0.95;
+    filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.58));
 }
 
 [data-theme="dark"] .ecg-strip-card {

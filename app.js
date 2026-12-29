@@ -2696,7 +2696,7 @@ function syncThemeToggleUi() {
   }
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute('content', isDark ? '#06080b' : '#162b49');
+    metaTheme.setAttribute('content', isDark ? '#08101c' : '#162b49');
   }
 }
 
@@ -2750,7 +2750,7 @@ function toggleThemeWithCornerAnimation() {
   isThemeAnimating = true;
   const ripple = document.createElement('div');
   ripple.className = 'theme-corner-ripple';
-  ripple.style.backgroundColor = nextTheme === 'dark' ? '#06080b' : '#f7f5f0';
+  ripple.style.backgroundColor = nextTheme === 'dark' ? '#08101c' : '#f7f5f0';
   document.body.appendChild(ripple);
   void ripple.offsetWidth;
   ripple.classList.add('expand');
