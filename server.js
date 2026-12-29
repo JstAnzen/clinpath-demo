@@ -217,8 +217,9 @@ function inferEcgProfile(caseData, ecgText = '') {
     if (cid === 'CARD-011' || /wide-complex tachycardia|capture beat/.test(t)) return 'vtach';
     if (cid === 'CARD-012' || /dissociated|escape rhythm|32 bpm/.test(t)) return 'chb';
     if (cid === 'CARD-016' || /v1 to v3|left bundle-branch-block morphology/.test(t)) return 'arvc';
-    if (cid === 'CARD-025' || /incomplete right bundle-branch block/.test(t)) return 'irbbb';
-    if (/nonspecific st-t/.test(t)) return 'nonspecific';
+    if (cid === 'CARD-025' || /incomplete right bundle-branch block|widened qrs/.test(t)) return 'irbbb';
+    if (/deep anterolateral t-wave|repolarization strain|right-precordial t-wave/.test(t)) return 'nstemi';
+    if (/nonspecific|low limb-lead|old anterior q/.test(t)) return 'nonspecific';
     return 'normal';
 }
 
