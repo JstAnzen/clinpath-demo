@@ -2479,17 +2479,49 @@ button:disabled {
   background: #f2f5fa;
 }
 
-.status-pill.readonly {
-    cursor: default;
-}
-
-.status-pill.readonly:hover {
-    border-color: var(--border-hairline);
-    background: var(--bg-paper);
-}
-
 .modal-footer-right {
     display: flex;
     align-items: center;
     gap: 8px;
+}
+
+.advanced-local-details {
+    flex-shrink: 0;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    background: var(--bg-canvas);
+}
+
+.advanced-local-summary {
+    padding: 10px 14px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.advanced-local-summary::-webkit-details-marker {
+    display: none;
+}
+
+.advanced-local-summary::after {
+    content: '▸';
+    font-size: 0.78rem;
+    color: var(--ink-muted);
+    transition: transform 0.16s ease;
+}
+
+.advanced-local-details[open] .advanced-local-summary::after {
+    transform: rotate(90deg);
+}
+
+.advanced-provider-grid {
+    border: none;
+    border-top: 1px solid var(--border-hairline);
+    border-radius: 0 0 var(--radius-md) var(--radius-md);
 }

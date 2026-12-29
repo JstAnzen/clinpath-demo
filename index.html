@@ -41,7 +41,7 @@
                 <button type="button" id="installAppBtn" class="btn-install hidden" title="Install ClinPath on your device">
                     Install App
                 </button>
-                <button type="button" id="aiStatusPill" class="status-pill" title="Switch AI engine (Cloud Gemini, Local Ollama, or Device AI)">
+                <button type="button" id="aiStatusPill" class="status-pill" title="AI Settings">
                     <span id="aiStatusDot" class="status-dot"></span>
                     <span id="statusText">Checking AI...</span>
                     <span id="aiStatusCaret" class="status-caret" aria-hidden="true">▾</span>
@@ -548,61 +548,78 @@
         <div class="ai-modal">
             <div class="modal-head">
                 <div>
-                    <span class="modal-kicker">AI Engine Configuration</span>
-                    <h2 id="aiModalTitle">Choose Clinical AI Provider</h2>
+                    <span class="modal-kicker">AI Settings</span>
+                    <h2 id="aiModalTitle">Choose AI Engine</h2>
                 </div>
                 <button type="button" id="closeAiModalBtn" class="modal-close" aria-label="Close AI settings">✕</button>
             </div>
 
             <div class="modal-body">
-                <div class="provider-grid" id="aiProviderList" role="radiogroup" aria-label="AI Provider">
+                <div class="provider-grid" id="aiProviderList" role="radiogroup" aria-label="AI Engine">
                     <label class="provider-option" data-provider="server_gemini">
                         <input type="radio" name="aiProvider" value="server_gemini" />
                         <div class="provider-option-body">
                             <div class="provider-top">
-                                <span class="provider-name">Cloud Gemini (Hosted)</span>
+                                <span class="provider-name">ClinPath Cloud (Default)</span>
                                 <span id="serverGeminiBadge" class="provider-chip">Checking</span>
                             </div>
-                            <p class="provider-desc">Uses this site's hosted Gemini API. Zero setup — works on Android phones and any browser.</p>
+                            <p class="provider-desc">Built-in AI that works automatically on any phone or computer. No setup required.</p>
                         </div>
                     </label>
 
-                    <label class="provider-option" data-provider="ollama">
-                        <input type="radio" name="aiProvider" value="ollama" />
+                    <label class="provider-option" data-provider="byok">
+                        <input type="radio" name="aiProvider" value="byok" />
                         <div class="provider-option-body">
                             <div class="provider-top">
-                                <span class="provider-name">Local Ollama (Any Model)</span>
-                                <span class="provider-chip">MedGemma · Llama · Qwen</span>
+                                <span class="provider-name">Use Your Own API Key</span>
+                                <span class="provider-chip">Gemini · ChatGPT · Claude · Grok · DeepSeek</span>
                             </div>
-                            <p class="provider-desc">Connect to any model installed on Ollama — not limited to MedGemma.</p>
-                        </div>
-                    </label>
-
-                    <label class="provider-option" data-provider="openai_compat">
-                        <input type="radio" name="aiProvider" value="openai_compat" />
-                        <div class="provider-option-body">
-                            <div class="provider-top">
-                                <span class="provider-name">Device / Custom OpenAI-Compat</span>
-                                <span class="provider-chip">LM Studio · Termux · Groq</span>
-                            </div>
-                            <p class="provider-desc">Connect to LM Studio, Termux llama.cpp on Android, Jan, Groq, or OpenRouter.</p>
-                        </div>
-                    </label>
-
-                    <label class="provider-option" data-provider="custom_gemini">
-                        <input type="radio" name="aiProvider" value="custom_gemini" />
-                        <div class="provider-option-body">
-                            <div class="provider-top">
-                                <span class="provider-name">Personal Gemini API Key</span>
-                                <span class="provider-chip">Bring your own key</span>
-                            </div>
-                            <p class="provider-desc">Use your own free Google AI Studio key. Saved only in this browser, never on the server.</p>
+                            <p class="provider-desc">Connect your personal key from your preferred AI provider. Saved only in this browser.</p>
                         </div>
                     </label>
                 </div>
 
-                <!-- DYNAMIC PROVIDER FIELDS -->
-                <div id="aiConfigFields" class="ai-config-fields">
+                <!-- COLLAPSED LOCAL / CUSTOM SERVER OPTIONS (HIDDEN FROM EVERYDAY VIEW) -->
+                <details id="advancedLocalDetails" class="advanced-local-details">
+                    <summary class="advanced-local-summary">Advanced: Local or Custom AI Server</summary>
+                    <div class="provider-grid advanced-provider-grid" id="aiAdvancedProviderList">
+                        <label class="provider-option" data-provider="ollama">
+                            <input type="radio" name="aiProvider" value="ollama" />
+                            <div class="provider-option-body">
+                                <div class="provider-top">
+                                    <span class="provider-name">Local Ollama</span>
+                                    <span class="provider-chip">On your computer</span>
+                                </div>
+                                <p class="provider-desc">Run an AI model locally on your own computer using Ollama.</p>
+                            </div>
+                        </label>
+
+                        <label class="provider-option" data-provider="openai_compat">
+                            <input type="radio" name="aiProvider" value="openai_compat" />
+                            <div class="provider-option-body">
+                                <div class="provider-top">
+                                    <span class="provider-name">Custom OpenAI-Compatible Server</span>
+                                    <span class="provider-chip">LM Studio · Termux · Groq · OpenRouter</span>
+                                </div>
+                                <p class="provider-desc">Connect to a local runtime or any custom OpenAI-compatible endpoint.</p>
+                            </div>
+                        </label>
+                    </div>
+                </details>
+
+                <!-- DYNAMIC PROVIDER FIELDS (HIDDEN WHEN USING CLINPATH CLOUD) -->
+                <div id="aiConfigFields" class="ai-config-fields hidden">
+                    <div id="byokServiceGroup" class="field-group hidden">
+                        <label for="byokServiceSelect">AI Service</label>
+                        <select id="byokServiceSelect">
+                            <option value="gemini">Google Gemini</option>
+                            <option value="openai">ChatGPT (OpenAI)</option>
+                            <option value="anthropic">Claude (Anthropic)</option>
+                            <option value="grok">Grok (xAI)</option>
+                            <option value="deepseek">DeepSeek</option>
+                        </select>
+                    </div>
+
                     <div id="aiPresetsRow" class="preset-row hidden">
                         <span class="field-helper">Quick presets:</span>
                         <button type="button" class="preset-chip" data-preset-url="http://127.0.0.1:1234/v1" data-preset-model="">LM Studio</button>
@@ -612,7 +629,7 @@
                     </div>
 
                     <div id="aiBaseUrlGroup" class="field-group hidden">
-                        <label for="aiBaseUrlInput">Endpoint URL</label>
+                        <label for="aiBaseUrlInput">Server URL</label>
                         <div class="scan-row">
                             <input type="url" id="aiBaseUrlInput" placeholder="http://localhost:11434" />
                             <button type="button" id="scanModelsBtn" class="btn-outline btn-sm">Scan models</button>
@@ -621,7 +638,7 @@
 
                     <div id="aiApiKeyGroup" class="field-group hidden">
                         <label for="aiApiKeyInput">API Key <span id="aiApiKeyOptional" class="field-helper"></span></label>
-                        <input type="password" id="aiApiKeyInput" placeholder="Paste API key (kept only in this browser)..." autocomplete="off" />
+                        <input type="password" id="aiApiKeyInput" placeholder="Paste your API key (saved only in this browser)..." autocomplete="off" />
                     </div>
 
                     <div id="aiModelSelectGroup" class="field-group hidden">
@@ -630,12 +647,12 @@
                     </div>
 
                     <div id="aiModelInputGroup" class="field-group">
-                        <label for="aiModelInput">Model ID</label>
-                        <input type="text" id="aiModelInput" placeholder="e.g., gemini-2.5-flash, medgemma:latest, llama3.2:latest" />
+                        <label for="aiModelInput">Model <span class="field-helper">(auto-filled — edit only if needed)</span></label>
+                        <input type="text" id="aiModelInput" placeholder="Leave blank to use default" />
                     </div>
 
                     <p id="aiRemoteLocalHint" class="modal-hint hidden">
-                        Tip: When visiting ClinPath over a public HTTPS website, <code>localhost</code> points to the web server—not your phone/PC. Use <strong>Cloud Gemini</strong>, a personal cloud key, or a tunneled URL, or run <code>node server.js</code> locally on your device.
+                        Note: Local addresses like <code>localhost</code> only work when you run ClinPath on your own computer. On this website, use <strong>ClinPath Cloud</strong> or <strong>Use Your Own API Key</strong>.
                     </p>
                 </div>
 
@@ -643,10 +660,10 @@
             </div>
 
             <div class="modal-footer">
-                <button type="button" id="resetAiAutoBtn" class="btn-ghost">Use site default</button>
+                <button type="button" id="resetAiAutoBtn" class="btn-ghost">Use ClinPath Cloud</button>
                 <div class="modal-footer-right">
                     <button type="button" id="cancelAiModalBtn" class="btn-ghost">Cancel</button>
-                    <button type="button" id="saveAiConfigBtn" class="btn-primary">Test &amp; Connect</button>
+                    <button type="button" id="saveAiConfigBtn" class="btn-primary">Save &amp; Connect</button>
                 </div>
             </div>
         </div>

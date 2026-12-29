@@ -71,7 +71,6 @@ const brandHomeBtn = document.getElementById('brandHomeBtn');
 const aiStatusPill = document.getElementById('aiStatusPill');
 const aiStatusDot = document.getElementById('aiStatusDot');
 const statusText = document.getElementById('statusText');
-const aiStatusCaret = document.getElementById('aiStatusCaret');
 
 // Setup Elements
 const setupNoticeBanner = document.getElementById('setupNoticeBanner');
@@ -126,7 +125,10 @@ const installAppBtn = document.getElementById('installAppBtn');
 // AI Engine Modal Elements
 const aiModalBackdrop = document.getElementById('aiModalBackdrop');
 const closeAiModalBtn = document.getElementById('closeAiModalBtn');
-const aiProviderList = document.getElementById('aiProviderList');
+const advancedLocalDetails = document.getElementById('advancedLocalDetails');
+const aiConfigFields = document.getElementById('aiConfigFields');
+const byokServiceGroup = document.getElementById('byokServiceGroup');
+const byokServiceSelect = document.getElementById('byokServiceSelect');
 const serverGeminiBadge = document.getElementById('serverGeminiBadge');
 const aiPresetsRow = document.getElementById('aiPresetsRow');
 const aiBaseUrlGroup = document.getElementById('aiBaseUrlGroup');
@@ -137,12 +139,64 @@ const aiApiKeyInput = document.getElementById('aiApiKeyInput');
 const aiApiKeyOptional = document.getElementById('aiApiKeyOptional');
 const aiModelSelectGroup = document.getElementById('aiModelSelectGroup');
 const aiModelSelect = document.getElementById('aiModelSelect');
+const aiModelInputGroup = document.getElementById('aiModelInputGroup');
 const aiModelInput = document.getElementById('aiModelInput');
 const aiRemoteLocalHint = document.getElementById('aiRemoteLocalHint');
 const aiModalFeedback = document.getElementById('aiModalFeedback');
 const resetAiAutoBtn = document.getElementById('resetAiAutoBtn');
 const cancelAiModalBtn = document.getElementById('cancelAiModalBtn');
 const saveAiConfigBtn = document.getElementById('saveAiConfigBtn');
+
+const BYOK_SERVICES = {
+  gemini: {
+    label: 'Gemini',
+    provider: 'custom_gemini',
+    baseUrl: '',
+    defaultModel: 'gemini-4-hydrogen',
+    placeholder: 'gemini-4-hydrogen'
+  },
+  openai: {
+    label: 'ChatGPT',
+    provider: 'openai_compat',
+    baseUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o-mini',
+    placeholder: 'gpt-4o-mini, gpt-4.1-mini...'
+  },
+  anthropic: {
+    label: 'Claude',
+    provider: 'anthropic',
+    baseUrl: '',
+    defaultModel: 'claude-sonnet-4-5',
+    placeholder: 'claude-sonnet-4-5, claude-haiku-4-5...'
+  },
+  grok: {
+    label: 'Grok',
+    provider: 'openai_compat',
+    baseUrl: 'https://api.x.ai/v1',
+    defaultModel: 'grok-3-mini',
+    placeholder: 'grok-3-mini, grok-3...'
+  },
+  deepseek: {
+    label: 'DeepSeek',
+    provider: 'openai_compat',
+    baseUrl: 'https://api.deepseek.com/v1',
+    defaultModel: 'deepseek-chat',
+    placeholder: 'deepseek-chat, deepseek-reasoner...'
+  }
+};
+
+function detectByokServiceFromConfig(cfg) {
+  if (!cfg) return null;
+  if (cfg.provider === 'custom_gemini') return 'gemini';
+  if (cfg.provider === 'anthropic') return 'anthropic';
+  if (cfg.provider === 'openai_compat') {
+    const url = (cfg.baseUrl || '').toLowerCase();
+    if (url.includes('api.openai.com')) return 'openai';
+    if (url.includes('api.x.ai')) return 'grok';
+    if (url.includes('api.deepseek.com')) return 'deepseek';
+  }
+  return null;
+}
 
 // Internet Connectivity Banner
 const connectivityBanner = document.getElementById('connectivityBanner');
@@ -162,7 +216,7 @@ function clearConnectivityIssue() {
 }
 
 function isUsingCloudProvider() {
-  if (activeAiConfig.provider === 'server_gemini' || activeAiConfig.provider === 'custom_gemini') return true;
+  if (activeAiConfig.provider === 'server_gemini' || activeAiConfig.provider === 'custom_gemini' || activeAiConfig.provider === 'anthropic') return true;
   if (activeAiConfig.provider === 'auto') return Boolean(serverMeta.serverGeminiConfigured);
   if (activeAiConfig.baseUrl) {
     return !/localhost|127\.0\.0\.1|0\.0\.0\.0/.test(activeAiConfig.baseUrl.toLowerCase());
@@ -197,11 +251,6 @@ window.addEventListener('DOMContentLoaded', async () => {
   localStorage.removeItem('clinpath_ai_progress_v5');
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
-  }
-  if (!isAiSwitcherEnabled()) {
-    aiStatusPill.classList.add('readonly');
-    aiStatusPill.title = 'Hosted Clinical AI status';
-    if (aiStatusCaret) aiStatusCaret.classList.add('hidden');
   }
   bindEvents();
   await checkAiConnection();
@@ -268,13 +317,26 @@ function renderStatusPill(status) {
   if (aiOnline) {
     aiStatusPill.classList.remove('offline');
     aiStatusDot.classList.remove('offline');
-    const shortTag = status.provider === 'server_gemini' ? 'Cloud' : status.provider === 'custom_gemini' ? 'Gemini' : status.provider === 'openai_compat' ? 'Device AI' : 'Ollama';
-    statusText.textContent = `${shortTag} · ${status.model || 'Online'}`;
+    if (status.provider === 'server_gemini') {
+      statusText.textContent = 'ClinPath Cloud';
+    } else {
+      const byokKey = detectByokServiceFromConfig(activeAiConfig);
+      const shortTag = byokKey
+        ? BYOK_SERVICES[byokKey].label
+        : status.provider === 'anthropic'
+          ? 'Claude'
+          : status.provider === 'custom_gemini'
+            ? 'Gemini'
+            : status.provider === 'openai_compat'
+              ? 'Custom AI'
+              : 'Local Ollama';
+      statusText.textContent = `${shortTag} · ${status.model || 'Ready'}`;
+    }
     setNotice(setupNoticeBanner, '');
   } else {
     aiStatusPill.classList.add('offline');
     aiStatusDot.classList.add('offline');
-    statusText.textContent = isAiSwitcherEnabled() ? 'AI Offline · Switch' : 'AI Offline';
+    statusText.textContent = 'AI Offline · Settings';
   }
 }
 
@@ -376,9 +438,7 @@ function bindEvents() {
   navPracticeBtn.addEventListener('click', () => showView('setup'));
   brandHomeBtn.addEventListener('click', () => showView('setup'));
   navProgressBtn.addEventListener('click', () => showView('progress'));
-  aiStatusPill.addEventListener('click', () => {
-    if (isAiSwitcherEnabled() || !aiOnline) openAiModal();
-  });
+  aiStatusPill.addEventListener('click', () => openAiModal());
   closeAiModalBtn.addEventListener('click', () => closeAiModal());
   if (cancelAiModalBtn) cancelAiModalBtn.addEventListener('click', () => closeAiModal());
   aiModalBackdrop.addEventListener('click', (e) => {
@@ -398,11 +458,17 @@ function bindEvents() {
     });
   }
 
-  aiProviderList.querySelectorAll('.provider-option').forEach(opt => {
+  aiModalBackdrop.querySelectorAll('.provider-option').forEach(opt => {
     opt.addEventListener('click', () => {
       selectModalProvider(opt.dataset.provider, false);
     });
   });
+
+  if (byokServiceSelect) {
+    byokServiceSelect.addEventListener('change', () => {
+      applyByokServiceFields(byokServiceSelect.value, false);
+    });
+  }
 
   aiPresetsRow.querySelectorAll('.preset-chip').forEach(chip => {
     chip.addEventListener('click', () => {
@@ -646,15 +712,6 @@ function isRemoteHost() {
   return host && host !== 'localhost' && host !== '127.0.0.1';
 }
 
-function isAiSwitcherEnabled() {
-  if (!isRemoteHost()) return true;
-  try {
-    return new URLSearchParams(window.location.search).get('dev') === '1';
-  } catch {
-    return false;
-  }
-}
-
 function updateRemoteLocalHint() {
   const urlVal = (aiBaseUrlInput.value || '').toLowerCase();
   const pointsLocal = /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(urlVal) || (modalSelectedProvider === 'ollama' && !urlVal);
@@ -681,36 +738,51 @@ function populateModelDropdown(models, preferred) {
   }
 }
 
+function applyByokServiceFields(serviceKey, keepSavedValues) {
+  const svc = BYOK_SERVICES[serviceKey] || BYOK_SERVICES.gemini;
+  const savedKey = detectByokServiceFromConfig(activeAiConfig);
+  const sameSaved = keepSavedValues && savedKey === serviceKey;
+  aiApiKeyOptional.textContent = '(required)';
+  aiApiKeyInput.value = sameSaved ? activeAiConfig.apiKey : '';
+  aiModelInput.placeholder = svc.placeholder;
+  aiModelInput.value = sameSaved && activeAiConfig.model ? activeAiConfig.model : svc.defaultModel;
+  setModalFeedback('', '');
+}
+
 function selectModalProvider(provider, autoScan) {
   modalSelectedProvider = provider;
-  aiProviderList.querySelectorAll('.provider-option').forEach(opt => {
+  aiModalBackdrop.querySelectorAll('.provider-option').forEach(opt => {
     const active = opt.dataset.provider === provider;
     opt.classList.toggle('selected', active);
     const radio = opt.querySelector('input');
     if (radio) radio.checked = active;
   });
 
+  if (advancedLocalDetails && (provider === 'ollama' || provider === 'openai_compat')) {
+    advancedLocalDetails.open = true;
+  }
+
+  const showFields = provider !== 'server_gemini';
+  if (aiConfigFields) aiConfigFields.classList.toggle('hidden', !showFields);
+  if (byokServiceGroup) byokServiceGroup.classList.toggle('hidden', provider !== 'byok');
   aiPresetsRow.classList.toggle('hidden', provider !== 'openai_compat');
   aiBaseUrlGroup.classList.toggle('hidden', !['ollama', 'openai_compat'].includes(provider));
-  aiApiKeyGroup.classList.toggle('hidden', !['custom_gemini', 'openai_compat'].includes(provider));
+  aiApiKeyGroup.classList.toggle('hidden', !['byok', 'openai_compat'].includes(provider));
+  if (aiModelInputGroup) aiModelInputGroup.classList.toggle('hidden', !showFields);
   aiModelSelectGroup.classList.add('hidden');
   setModalFeedback('', '');
 
   const sameAsSaved = activeAiConfig.provider === provider;
   if (provider === 'server_gemini') {
-    aiModelInput.placeholder = serverMeta.serverGeminiModel || 'gemini-2.5-flash';
-    aiModelInput.value = sameAsSaved ? activeAiConfig.model : '';
-    populateModelDropdown(['gemini-4-hydrogen'].filter((v, i, a) => v && a.indexOf(v) === i), aiModelInput.value || 'gemini-4-hydrogen');
-  } else if (provider === 'custom_gemini') {
-    aiApiKeyOptional.textContent = '(required)';
-    aiApiKeyInput.value = sameAsSaved ? activeAiConfig.apiKey : '';
-    aiModelInput.placeholder = 'gemini-4-hydrogen';
-    aiModelInput.value = sameAsSaved && activeAiConfig.model ? activeAiConfig.model : 'gemini-4-hydrogen';
-    populateModelDropdown(['gemini-4-hydrogen'], aiModelInput.value);
+    aiModelInput.value = '';
+  } else if (provider === 'byok') {
+    const savedService = detectByokServiceFromConfig(activeAiConfig) || 'gemini';
+    if (byokServiceSelect) byokServiceSelect.value = savedService;
+    applyByokServiceFields(savedService, true);
   } else if (provider === 'ollama') {
     aiBaseUrlInput.placeholder = serverMeta.ollamaBaseUrl || 'http://localhost:11434';
     aiBaseUrlInput.value = sameAsSaved && activeAiConfig.baseUrl ? activeAiConfig.baseUrl : serverMeta.ollamaBaseUrl;
-    aiModelInput.placeholder = 'medgemma:latest, llama3.2:latest, qwen2.5:7b...';
+    aiModelInput.placeholder = 'e.g., llama3.2:latest, qwen2.5:7b...';
     aiModelInput.value = sameAsSaved ? activeAiConfig.model : '';
     if (serverMeta.localModels.length && aiBaseUrlInput.value === serverMeta.ollamaBaseUrl) {
       populateModelDropdown(serverMeta.localModels, aiModelInput.value);
@@ -719,21 +791,33 @@ function selectModalProvider(provider, autoScan) {
   } else if (provider === 'openai_compat') {
     aiApiKeyOptional.textContent = '(optional for local servers)';
     aiBaseUrlInput.placeholder = 'http://127.0.0.1:1234/v1';
-    aiBaseUrlInput.value = sameAsSaved && activeAiConfig.baseUrl ? activeAiConfig.baseUrl : 'http://127.0.0.1:1234/v1';
-    aiApiKeyInput.value = sameAsSaved ? activeAiConfig.apiKey : '';
+    const isSavedByok = Boolean(detectByokServiceFromConfig(activeAiConfig));
+    aiBaseUrlInput.value = sameAsSaved && !isSavedByok && activeAiConfig.baseUrl ? activeAiConfig.baseUrl : 'http://127.0.0.1:1234/v1';
+    aiApiKeyInput.value = sameAsSaved && !isSavedByok ? activeAiConfig.apiKey : '';
     aiModelInput.placeholder = 'Leave blank to auto-detect or enter model name';
-    aiModelInput.value = sameAsSaved ? activeAiConfig.model : '';
+    aiModelInput.value = sameAsSaved && !isSavedByok ? activeAiConfig.model : '';
     if (autoScan) scanAvailableModels();
   }
   updateRemoteLocalHint();
 }
 
 function openAiModal(preferredProvider) {
-  serverGeminiBadge.textContent = serverMeta.serverGeminiConfigured ? 'Ready' : 'Not configured';
+  serverGeminiBadge.textContent = serverMeta.serverGeminiConfigured ? 'Ready' : 'Unavailable';
   serverGeminiBadge.classList.toggle('ready', serverMeta.serverGeminiConfigured);
-  const initialProvider = preferredProvider || (activeAiConfig.provider === 'auto'
-    ? (serverMeta.serverGeminiConfigured ? 'server_gemini' : 'ollama')
-    : activeAiConfig.provider);
+
+  let initialProvider = preferredProvider;
+  if (!initialProvider) {
+    if (activeAiConfig.provider === 'auto' || activeAiConfig.provider === 'server_gemini') {
+      initialProvider = serverMeta.serverGeminiConfigured ? 'server_gemini' : 'ollama';
+    } else if (detectByokServiceFromConfig(activeAiConfig)) {
+      initialProvider = 'byok';
+    } else {
+      initialProvider = activeAiConfig.provider;
+    }
+  }
+  if (advancedLocalDetails) {
+    advancedLocalDetails.open = initialProvider === 'ollama' || initialProvider === 'openai_compat';
+  }
   selectModalProvider(initialProvider, false);
   aiModalBackdrop.classList.remove('hidden');
   const modalBody = aiModalBackdrop.querySelector('.modal-body');
@@ -745,11 +829,24 @@ function closeAiModal() {
 }
 
 function buildDraftAiConfig() {
+  if (modalSelectedProvider === 'server_gemini') {
+    return { provider: 'server_gemini', model: '', baseUrl: '', apiKey: '' };
+  }
+  if (modalSelectedProvider === 'byok') {
+    const svcKey = byokServiceSelect ? byokServiceSelect.value : 'gemini';
+    const svc = BYOK_SERVICES[svcKey] || BYOK_SERVICES.gemini;
+    return {
+      provider: svc.provider,
+      model: aiModelInput.value.trim() || svc.defaultModel,
+      baseUrl: svc.baseUrl,
+      apiKey: aiApiKeyInput.value.trim()
+    };
+  }
   return {
     provider: modalSelectedProvider,
     model: aiModelInput.value.trim(),
     baseUrl: ['ollama', 'openai_compat'].includes(modalSelectedProvider) ? aiBaseUrlInput.value.trim() : '',
-    apiKey: ['custom_gemini', 'openai_compat'].includes(modalSelectedProvider) ? aiApiKeyInput.value.trim() : ''
+    apiKey: modalSelectedProvider === 'openai_compat' ? aiApiKeyInput.value.trim() : ''
   };
 }
 
@@ -757,7 +854,7 @@ async function scanAvailableModels() {
   const draft = buildDraftAiConfig();
   scanModelsBtn.disabled = true;
   scanModelsBtn.textContent = 'Scanning...';
-  setModalFeedback('Checking endpoint for available models...', '');
+  setModalFeedback('Checking server for available models...', '');
   try {
     const res = await fetch('/api/ai/check', {
       method: 'POST',
@@ -767,13 +864,13 @@ async function scanAvailableModels() {
     const data = await res.json();
     if (Array.isArray(data.models) && data.models.length > 0) {
       populateModelDropdown(data.models, draft.model || data.model);
-      setModalFeedback(`Found ${data.models.length} model(s) on ${data.providerLabel}.`, 'ok');
+      setModalFeedback(`Found ${data.models.length} model(s).`, 'ok');
     } else {
       aiModelSelectGroup.classList.add('hidden');
-      setModalFeedback(data.error || 'No models detected at that endpoint yet.', 'err');
+      setModalFeedback(data.error || 'No models found at that address. Make sure the server is running.', 'err');
     }
   } catch {
-    setModalFeedback('Could not scan endpoint models.', 'err');
+    setModalFeedback('Could not reach that server. Make sure it is running, or use ClinPath Cloud.', 'err');
   } finally {
     scanModelsBtn.disabled = false;
     scanModelsBtn.textContent = 'Scan models';
@@ -782,14 +879,19 @@ async function scanAvailableModels() {
 
 async function testAndApplyAiConfig() {
   const draft = buildDraftAiConfig();
-  if (navigator.onLine === false && (draft.provider === 'server_gemini' || draft.provider === 'custom_gemini')) {
+  if (modalSelectedProvider === 'byok' && !draft.apiKey) {
+    setModalFeedback('Please paste your API key first.', 'err');
+    aiApiKeyInput.focus();
+    return;
+  }
+  if (navigator.onLine === false && (draft.provider === 'server_gemini' || draft.provider === 'custom_gemini' || draft.provider === 'anthropic')) {
     showConnectivityIssue(INTERNET_RETRY_MSG);
-    setModalFeedback('No internet connection. Switch to Local Ollama / Device AI or retry when internet arrives.', 'err');
+    setModalFeedback('No internet connection detected. Switch to a local server or try again when you are back online.', 'err');
     return;
   }
   saveAiConfigBtn.disabled = true;
-  saveAiConfigBtn.textContent = 'Testing...';
-  setModalFeedback('Testing connection to selected AI provider...', '');
+  saveAiConfigBtn.textContent = 'Connecting...';
+  setModalFeedback('Checking connection...', '');
   try {
     const res = await fetch('/api/ai/check', {
       method: 'POST',
@@ -799,20 +901,22 @@ async function testAndApplyAiConfig() {
     const data = await res.json();
     if (!data.online) {
       if (data.errorCode === 'INTERNET_UNAVAILABLE') showConnectivityIssue(data.error);
-      setModalFeedback(data.error || 'Could not connect to that AI provider.', 'err');
+      setModalFeedback(data.error || 'Could not connect. Double-check your key or switch back to ClinPath Cloud.', 'err');
       return;
     }
-    const finalConfig = { ...draft, model: draft.model || data.model || '' };
+    const finalConfig = draft.provider === 'server_gemini'
+      ? { provider: 'auto', model: '', baseUrl: '', apiKey: '' }
+      : { ...draft, model: draft.model || data.model || '' };
     saveAiConfig(finalConfig);
     renderStatusPill({ ...data, model: finalConfig.model || data.model });
     updateCaseReadiness();
-    setModalFeedback(`Connected to ${data.providerLabel} (${finalConfig.model || data.model}).`, 'ok');
+    setModalFeedback(`Connected to ${data.providerLabel}.`, 'ok');
     closeAiModal();
   } catch {
-    setModalFeedback('Connection test failed. Check the server and try again.', 'err');
+    setModalFeedback('Connection check failed. Please try again or switch back to ClinPath Cloud.', 'err');
   } finally {
     saveAiConfigBtn.disabled = false;
-    saveAiConfigBtn.textContent = 'Test & Connect';
+    saveAiConfigBtn.textContent = 'Save & Connect';
   }
 }
 

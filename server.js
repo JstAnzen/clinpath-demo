@@ -79,6 +79,7 @@ function isLocalHostname(hostname) {
 
 function isCloudAiConfig(cfg) {
     if (!cfg) return false;
+    if (cfg.provider === 'anthropic') return true;
     if (cfg.provider === 'server_gemini' || cfg.provider === 'custom_gemini') {
         try {
             return !isLocalHostname(new URL(getGeminiBaseUrl()).hostname);
@@ -816,7 +817,7 @@ for (const [route, mime] of [
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-const VALID_PROVIDERS = new Set(['auto', 'server_gemini', 'custom_gemini', 'ollama', 'openai_compat']);
+const VALID_PROVIDERS = new Set(['auto', 'server_gemini', 'custom_gemini', 'anthropic', 'ollama', 'openai_compat']);
 const BLOCKED_METADATA_HOSTS = new Set(['169.254.169.254', '169.254.170.2', 'metadata.google.internal', 'metadata.goog']);
 
 function validateEndpointUrl(rawUrl, fallbackUrl = '') {
@@ -854,10 +855,11 @@ function normalizeAiConfig(raw = {}) {
 
 function providerDisplayLabel(provider) {
     const labels = {
-        server_gemini: 'Cloud Gemini',
-        custom_gemini: 'Personal Gemini',
+        server_gemini: 'ClinPath Cloud',
+        custom_gemini: 'Google Gemini',
+        anthropic: 'Claude (Anthropic)',
         ollama: 'Local Ollama',
-        openai_compat: 'Local / OpenAI-Compat'
+        openai_compat: 'Custom AI'
     };
     return labels[provider] || provider;
 }
@@ -894,8 +896,14 @@ async function checkOllamaStatus(customBaseUrl = '', requestedModel = '') {
             ACTIVE_OLLAMA_MODEL = selectedModel;
         }
         return { online, model: selectedModel, models, baseUrl };
-    } catch (err) {
-        return { online: false, model: requestedModel || ACTIVE_OLLAMA_MODEL, models: [], baseUrl, error: err.message };
+    } catch {
+        return {
+            online: false,
+            model: requestedModel || ACTIVE_OLLAMA_MODEL,
+            models: [],
+            baseUrl,
+            error: 'Could not reach Ollama at that address. Make sure Ollama is running on your computer, or switch back to ClinPath Cloud.'
+        };
     }
 }
 
@@ -906,15 +914,54 @@ async function checkOpenAiCompatStatus(baseUrl, apiKey, requestedModel = '') {
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
     try {
         const res = await fetch(`${checked.url}/models`, { headers, signal: AbortSignal.timeout(6000) });
-        if (!res.ok) throw new Error(`Endpoint HTTP ${res.status}`);
+        if (res.status === 401 || res.status === 403) {
+            return { online: false, model: requestedModel, models: [], baseUrl: checked.url, error: 'Your API key was rejected. Double-check the key and try again.' };
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         const rawList = Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : [];
         const models = rawList.map(item => (typeof item === 'string' ? item : item?.id || item?.name)).filter(Boolean);
         const model = requestedModel || models[0] || '';
         return { online: Boolean(model || models.length), model, models, baseUrl: checked.url };
+    } catch {
+        return {
+            online: false,
+            model: requestedModel,
+            models: [],
+            baseUrl: checked.url,
+            error: 'Could not reach that AI service. Check the URL and API key, or switch back to ClinPath Cloud.'
+        };
+    }
+}
+
+async function checkAnthropicStatus(apiKey, requestedModel = '', cfg = null) {
+    const defaultModel = requestedModel || 'claude-sonnet-4-5';
+    if (!apiKey) {
+        return { online: false, model: defaultModel, models: ['claude-sonnet-4-5', 'claude-haiku-4-5'], error: 'Enter your Anthropic (Claude) API key.' };
+    }
+    try {
+        const res = await fetch('https://api.anthropic.com/v1/models', {
+            headers: {
+                'x-api-key': apiKey,
+                'anthropic-version': '2023-06-01'
+            },
+            signal: AbortSignal.timeout(6000)
+        });
+        if (res.status === 401 || res.status === 403) {
+            return { online: false, model: defaultModel, models: [], error: 'Your Anthropic API key was rejected. Double-check the key and try again.' };
+        }
+        if (!res.ok) {
+            return { online: false, model: defaultModel, models: [], error: `Could not verify your Anthropic key (HTTP ${res.status}).` };
+        }
+        const data = await res.json().catch(() => ({}));
+        const models = Array.isArray(data?.data) ? data.data.map(m => m?.id).filter(Boolean) : [];
+        const model = requestedModel || models.find(m => m.includes('sonnet')) || models[0] || defaultModel;
+        return { online: true, model, models: models.length ? models : [defaultModel] };
     } catch (err) {
-        // Some local OpenAI-compatible servers disable /models; if a model name is explicitly provided, allow trying chat completions.
-        return { online: false, model: requestedModel, models: [], baseUrl: checked.url, error: err.message };
+        if (isInternetConnectivityError(err, cfg)) {
+            return { online: false, model: defaultModel, models: [], error: new InternetUnavailableError().message, errorCode: 'INTERNET_UNAVAILABLE' };
+        }
+        return { online: false, model: defaultModel, models: [], error: 'Could not connect to Anthropic right now. Check your internet connection or switch back to ClinPath Cloud.' };
     }
 }
 
@@ -978,6 +1025,20 @@ async function resolveProviderStatus(rawConfig) {
             serverGeminiModel: getServerGeminiModel(),
             ...(check.errorCode ? { errorCode: check.errorCode } : {}),
             error: check.ok ? '' : check.error
+        };
+    }
+    if (cfg.provider === 'anthropic') {
+        const st = await checkAnthropicStatus(cfg.apiKey, cfg.model, cfg);
+        return {
+            online: st.online,
+            provider: 'anthropic',
+            providerLabel: providerDisplayLabel('anthropic'),
+            model: st.model,
+            models: st.models,
+            serverGeminiConfigured,
+            serverGeminiModel: getServerGeminiModel(),
+            ...(st.errorCode ? { errorCode: st.errorCode } : {}),
+            error: st.online ? '' : (st.error || 'Could not verify your Anthropic API key.')
         };
     }
     if (cfg.provider === 'openai_compat') {
@@ -1522,6 +1583,48 @@ async function callOpenAiCompatApi(baseUrl, apiKey, model, systemPrompt, userPro
     return text.trim();
 }
 
+async function callAnthropicApi(apiKey, model, systemPrompt, userPrompt, timeoutMs, forceJson, temp, maxTokens, cfg) {
+    if (!apiKey) throw new Error('Enter your Anthropic (Claude) API key in AI Settings.');
+    const effectiveSystem = forceJson && typeof forceJson === 'object'
+        ? `${systemPrompt}${buildJsonSchemaHint(forceJson)}`
+        : (forceJson ? `${systemPrompt}\nReturn ONLY valid JSON with no markdown fences.` : systemPrompt);
+    const signal = AbortSignal.timeout(Math.max(80, Math.round(timeoutMs)));
+    try {
+        const res = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-api-key': apiKey,
+                'anthropic-version': '2023-06-01'
+            },
+            signal,
+            body: JSON.stringify({
+                model: model || 'claude-sonnet-4-5',
+                max_tokens: maxTokens,
+                temperature: temp,
+                system: effectiveSystem,
+                messages: [{ role: 'user', content: userPrompt }]
+            })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            const detail = data?.error?.message || `Anthropic API HTTP ${res.status}`;
+            throw new Error(detail);
+        }
+        const text = Array.isArray(data?.content)
+            ? data.content.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n').trim()
+            : '';
+        if (!text) throw new Error('Empty response from Anthropic API.');
+        return text;
+    } catch (err) {
+        if (isInternetConnectivityError(err, cfg)) throw new InternetUnavailableError();
+        if (signal.aborted || err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+            throw new AiDeadlineExceededError();
+        }
+        throw err;
+    }
+}
+
 async function callMedGemma(systemPrompt, userPrompt, timeoutMs = 22000, forceJson = false, temp = 0.65, maxTokens = forceJson ? 1050 : 160, aiConfig = null, deadlineMs = null) {
     const cfg = normalizeAiConfig(aiConfig);
     const hardBudget = Number.isFinite(deadlineMs) && deadlineMs > 0
@@ -1539,6 +1642,11 @@ async function callMedGemma(systemPrompt, userPrompt, timeoutMs = 22000, forceJs
         if (!cfg.apiKey) throw new Error('Enter your Gemini API key in AI Settings.');
         const model = cfg.model || getServerGeminiModel();
         return await callGeminiApi(cfg.apiKey, model, systemPrompt, userPrompt, hardBudget, forceJson, temp, maxTokens, cfg);
+    }
+
+    if (cfg.provider === 'anthropic') {
+        const model = cfg.model || 'claude-sonnet-4-5';
+        return await callAnthropicApi(cfg.apiKey, model, systemPrompt, userPrompt, hardBudget, forceJson, temp, maxTokens, cfg);
     }
 
     if (cfg.provider === 'openai_compat') {
@@ -1593,7 +1701,7 @@ const LEAN_CACHE_MAX_CASES = 2;
 
 function getSynthesisProfile(aiConfig) {
     if (!aiConfig) return 'lean';
-    if (aiConfig.provider === 'server_gemini' || aiConfig.provider === 'custom_gemini') return 'rich';
+    if (aiConfig.provider === 'server_gemini' || aiConfig.provider === 'custom_gemini' || aiConfig.provider === 'anthropic') return 'rich';
     if (aiConfig.provider === 'ollama') return 'lean';
     return isCloudAiConfig(aiConfig) ? 'rich' : 'lean';
 }
