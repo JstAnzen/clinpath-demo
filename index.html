@@ -156,6 +156,14 @@
                         </label>
                     </div>
 
+                    <div class="pace-selector" role="group" aria-label="Session pace">
+                        <span class="pace-label">Encounter Pace</span>
+                        <div class="pace-pills" id="timeModeToggle">
+                            <button type="button" class="pace-pill active" data-time-mode="standard">Standard · 30 min</button>
+                            <button type="button" class="pace-pill" data-time-mode="rapid">5-Min Rapid · 10 turns</button>
+                        </div>
+                    </div>
+
                     <div class="setup-actions">
                         <button type="button" id="startConsultationBtn" class="btn-primary full-width">
                             <span id="startBtnLabel">Begin Cardiology Case</span>
@@ -163,6 +171,15 @@
                                 <path d="M4.5 10H15.5M15.5 10L10.8 5.3M15.5 10L10.8 14.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
                             </svg>
                         </button>
+                        <button type="button" id="openCustomCaseBtn" class="btn-outline full-width custom-case-trigger">
+                            + Create Custom Case (Browser Sandbox)
+                        </button>
+                        <div id="savedCustomCasesWrap" class="saved-custom-wrap hidden">
+                            <div class="saved-custom-head">
+                                <span>Your Saved Custom Cases</span>
+                            </div>
+                            <div id="savedCustomCasesList" class="saved-custom-list"></div>
+                        </div>
                         <p class="sheet-disclaimer">Fictional synthetic cases for educational practice only. Case review status is displayed inside each encounter.</p>
                     </div>
                 </div>
@@ -180,6 +197,8 @@
                         <div class="identity-tags">
                             <span id="activeDeptBadge" class="case-badge">Cardiology · Prototype draft</span>
                             <span id="activeSupportBadge" class="mode-badge">Beginner · Guided learning</span>
+                            <span id="activePaceBadge" class="mode-badge pace-badge hidden">5-Min Rapid</span>
+                            <span id="liveVitalsBadge" class="mode-badge vitals-live-badge hidden">Live Telemetry</span>
                         </div>
                         <div class="identity-main">
                             <h2 id="activeCaseTitle" class="encounter-title">Loading Case...</h2>
@@ -190,6 +209,9 @@
                     </div>
 
                     <div class="encounter-controls">
+                        <button type="button" id="escalateBtn" class="btn-escalate hidden" title="Flag this patient for urgent escalation if clinically unstable">
+                            Escalate Urgent Care
+                        </button>
                         <div id="sessionTimerBadge" class="timer-readout" aria-label="Time remaining">
                             <span class="timer-dot" aria-hidden="true"></span>
                             <span id="sessionTimerText">30:00</span>
@@ -199,7 +221,7 @@
                 </div>
 
                 <!-- DARK BEDSIDE VITALS TELEMETRY BAR -->
-                <div class="telemetry-bar" aria-label="Patient vital signs">
+                <div id="telemetryBar" class="telemetry-bar" aria-label="Patient vital signs">
                     <div class="telemetry-cell">
                         <span class="telemetry-label">BP</span>
                         <strong id="vBp" class="telemetry-val">--</strong>
@@ -386,6 +408,39 @@
                     </div>
                 </div>
             </div>
+
+            <!-- CLINICAL TRIAGE & TEST STEWARDSHIP SUMMARY -->
+            <section id="clinicalDecisionsSection" class="dossier-section">
+                <div class="decisions-grid">
+                    <article id="escalationReviewCard" class="decision-card hidden">
+                        <div class="decision-card-head">
+                            <span class="meta-label">Urgent Escalation Assessment</span>
+                            <span id="escalationStatusBadge" class="decision-badge">—</span>
+                        </div>
+                        <p id="escalationSummaryText" class="prose-text">—</p>
+                    </article>
+
+                    <article id="stewardshipReviewCard" class="decision-card">
+                        <div class="decision-card-head">
+                            <span class="meta-label">Diagnostic Test Stewardship</span>
+                            <span id="stewardshipVerdictBadge" class="decision-badge">—</span>
+                        </div>
+                        <p id="stewardshipSummaryText" class="prose-text">—</p>
+                    </article>
+                </div>
+            </section>
+
+            <!-- UNCOVERED VS MISSED CLUE CHECKLIST -->
+            <section id="clueChecklistSection" class="dossier-section">
+                <div class="section-bar">
+                    <div>
+                        <h2 class="section-heading">Clue Coverage Checklist</h2>
+                        <p class="section-sub">Key case facts and diagnostic findings you elicited vs. missed during the encounter.</p>
+                    </div>
+                    <span id="clueCoverageCount" class="mode-badge">—</span>
+                </div>
+                <div id="clueChecklistGrid" class="clue-checklist-grid"></div>
+            </section>
 
             <!-- INTERACTIVE 0–4 RUBRIC MATRIX -->
             <section class="dossier-section">
@@ -666,6 +721,129 @@
                     <button type="button" id="saveAiConfigBtn" class="btn-primary">Save &amp; Connect</button>
                 </div>
             </div>
+        </div>
+    </div>
+
+        <!-- CUSTOM CASE MAKER MODAL -->
+    <div id="customCaseModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="customCaseModalTitle">
+        <div class="ai-modal custom-case-modal">
+            <div class="modal-head">
+                <div>
+                    <span class="modal-kicker">Browser Sandbox · Never alters official cases</span>
+                    <h2 id="customCaseModalTitle">Create Custom Cardiology Case</h2>
+                </div>
+                <button type="button" id="closeCustomCaseModalBtn" class="modal-close" aria-label="Close custom case maker">✕</button>
+            </div>
+
+            <form id="customCaseForm" class="modal-body">
+                <div class="custom-form-grid">
+                    <div class="field-group">
+                        <label for="ccPatientName">Patient Name</label>
+                        <input type="text" id="ccPatientName" placeholder="e.g., Arjun Nair" required />
+                    </div>
+                    <div class="field-group">
+                        <label for="ccAge">Age</label>
+                        <input type="number" id="ccAge" min="18" max="100" value="58" required />
+                    </div>
+                    <div class="field-group">
+                        <label for="ccSex">Sex</label>
+                        <select id="ccSex">
+                            <option value="male">Male</option>
+                            <option value="female">Female</option>
+                            <option value="adult">Unspecified</option>
+                        </select>
+                    </div>
+                    <div class="field-group">
+                        <label for="ccUrgency">Clinical Acuity</label>
+                        <select id="ccUrgency">
+                            <option value="stable">Stable / Outpatient</option>
+                            <option value="emergent">Urgent / Emergency</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="field-group">
+                    <label for="ccDiagnosis">Hidden Diagnosis (Target Answer)</label>
+                    <input type="text" id="ccDiagnosis" placeholder="e.g., Acute Inferior STEMI" required />
+                </div>
+
+                <div class="field-group">
+                    <label for="ccOpening">Opening Statement (What the patient says first)</label>
+                    <input type="text" id="ccOpening" placeholder="e.g., I've been having heavy chest tightness for the past hour." required />
+                </div>
+
+                <div class="field-group">
+                    <label for="ccSymptoms">Core Symptoms &amp; Triggers</label>
+                    <textarea id="ccSymptoms" rows="2" placeholder="Describe character, radiation, severity, and associated symptoms..." required></textarea>
+                </div>
+
+                <div class="custom-form-grid two-col">
+                    <div class="field-group">
+                        <label for="ccOnset">Onset &amp; Timeline</label>
+                        <input type="text" id="ccOnset" placeholder="e.g., Started 45 minutes ago while resting" />
+                    </div>
+                    <div class="field-group">
+                        <label for="ccNegatives">Pertinent Negatives</label>
+                        <input type="text" id="ccNegatives" placeholder="e.g., No fever, no positional change" />
+                    </div>
+                </div>
+
+                <div class="field-group">
+                    <label for="ccPastHistory">Past Medical History &amp; Medications</label>
+                    <input type="text" id="ccPastHistory" placeholder="e.g., Hypertension and diabetes; takes amlodipine and metformin" />
+                </div>
+
+                <div class="custom-vitals-grid">
+                    <div class="field-group"><label for="ccBp">BP</label><input type="text" id="ccBp" value="138/84 mmHg" /></div>
+                    <div class="field-group"><label for="ccHr">HR</label><input type="text" id="ccHr" value="92 bpm" /></div>
+                    <div class="field-group"><label for="ccRr">RR</label><input type="text" id="ccRr" value="18/min" /></div>
+                    <div class="field-group"><label for="ccTemp">Temp</label><input type="text" id="ccTemp" value="36.8 °C" /></div>
+                    <div class="field-group"><label for="ccSpo2">SpO₂</label><input type="text" id="ccSpo2" value="97% room air" /></div>
+                </div>
+
+                <div class="custom-form-grid two-col">
+                    <div class="field-group">
+                        <label for="ccExam">Clinical Exam Finding</label>
+                        <input type="text" id="ccExam" placeholder="e.g., Mild diaphoresis; lungs clear, regular S1/S2" />
+                    </div>
+                    <div class="field-group">
+                        <label for="ccEcgProfile">Visual ECG Rhythm Pattern</label>
+                        <select id="ccEcgProfile">
+                            <option value="normal">Normal Sinus Rhythm</option>
+                            <option value="stemi">ST Elevation (STEMI)</option>
+                            <option value="nstemi">ST Depression / T-Wave Inversion</option>
+                            <option value="pericarditis">Diffuse Concave ST Elevation / PR Depression</option>
+                            <option value="afib">Atrial Fibrillation (Irregularly Irregular)</option>
+                            <option value="aflutter">Atrial Flutter (Sawtooth)</option>
+                            <option value="svt">SVT (Fast Narrow Regular)</option>
+                            <option value="pvc">PVCs (Premature Wide Beats)</option>
+                            <option value="vtach">Ventricular Tachycardia (Wide Fast)</option>
+                            <option value="chb">Complete Heart Block (Slow AV Dissociation)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="custom-form-grid two-col">
+                    <div class="field-group">
+                        <label for="ccEcg">ECG Text Report (optional)</label>
+                        <input type="text" id="ccEcg" placeholder="e.g., ST elevation in leads II, III, aVF" />
+                    </div>
+                    <div class="field-group">
+                        <label for="ccDifferentials">Competing Differentials (comma-separated)</label>
+                        <input type="text" id="ccDifferentials" placeholder="e.g., NSTEMI, Acute Pericarditis, Aortic Dissection" />
+                    </div>
+                </div>
+
+                <div id="customCaseFeedback" class="modal-feedback hidden" role="status"></div>
+
+                <div class="modal-footer custom-modal-footer">
+                    <button type="button" id="cancelCustomCaseBtn" class="btn-ghost">Cancel</button>
+                    <div class="modal-footer-right">
+                        <button type="button" id="saveCustomCaseBtn" class="btn-outline">Save Case</button>
+                        <button type="submit" id="playCustomCaseBtn" class="btn-primary">Save &amp; Start Case</button>
+                    </div>
+                </div>
+            </form>
         </div>
     </div>
 

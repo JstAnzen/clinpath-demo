@@ -1,9 +1,10 @@
 const STORAGE_KEY = 'clinpath_ai_progress_v6';
 const PATIENT_VARIANTS_KEY = 'clinpath_last_patient_variants';
 const AI_CONFIG_KEY = 'clinpath_ai_provider_v1';
+const CUSTOM_CASES_KEY = 'clinpath_custom_cases_v1';
 const RUBRIC_SCALE_MAX = 4;
-const SESSION_DURATION_MS = 30 * 60 * 1000;
-const SESSION_MAX_TURNS = 30;
+const STANDARD_DURATION_MS = 30 * 60 * 1000;
+const STANDARD_MAX_TURNS = 30;
 
 function createSessionId() {
   return 'clinpath-' + Math.random().toString(36).substring(2, 11);
@@ -11,6 +12,10 @@ function createSessionId() {
 
 let activeSessionId = createSessionId();
 let selectedSupportLevel = 'Beginner';
+let selectedTimeMode = 'standard';
+let activeSessionDurationMs = STANDARD_DURATION_MS;
+let activeSessionMaxTurns = STANDARD_MAX_TURNS;
+let activeEscalated = false;
 let activeGuidedQuestions = [];
 let datasetCasesAvailable = false;
 let aiOnline = false;
@@ -86,6 +91,20 @@ const activeSupportBadge = document.getElementById('activeSupportBadge');
 const sessionTimerBadge = document.getElementById('sessionTimerBadge');
 const sessionTimerText = document.getElementById('sessionTimerText');
 const backToSetupBtn = document.getElementById('backToSetupBtn');
+const escalateBtn = document.getElementById('escalateBtn');
+const activePaceBadge = document.getElementById('activePaceBadge');
+const liveVitalsBadge = document.getElementById('liveVitalsBadge');
+const telemetryBar = document.getElementById('telemetryBar');
+const timeModeToggle = document.getElementById('timeModeToggle');
+const openCustomCaseBtn = document.getElementById('openCustomCaseBtn');
+const savedCustomCasesWrap = document.getElementById('savedCustomCasesWrap');
+const savedCustomCasesList = document.getElementById('savedCustomCasesList');
+const customCaseModalBackdrop = document.getElementById('customCaseModalBackdrop');
+const closeCustomCaseModalBtn = document.getElementById('closeCustomCaseModalBtn');
+const cancelCustomCaseBtn = document.getElementById('cancelCustomCaseBtn');
+const customCaseForm = document.getElementById('customCaseForm');
+const saveCustomCaseBtn = document.getElementById('saveCustomCaseBtn');
+const customCaseFeedback = document.getElementById('customCaseFeedback');
 
 const vBp = document.getElementById('vBp');
 const vHr = document.getElementById('vHr');
@@ -253,6 +272,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
   bindEvents();
+  renderSavedCustomCases();
   await checkAiConnection();
 });
 
@@ -281,6 +301,7 @@ function lockInterviewInputs(reasonText) {
   requestHintBtn.disabled = true;
   investigationSelect.disabled = true;
   requestInvestigationBtn.disabled = true;
+  if (escalateBtn) escalateBtn.disabled = true;
   guidedQuestionsChips.querySelectorAll('button').forEach(btn => { btn.disabled = true; });
   if (reasonText) {
     appendChatBubble('coach', reasonText);
@@ -295,16 +316,18 @@ function startSessionTimer(version) {
       stopSessionTimer();
       return;
     }
-    const remainingMs = Math.max(0, SESSION_DURATION_MS - (Date.now() - sessionStartedAt));
+    const remainingMs = Math.max(0, activeSessionDurationMs - (Date.now() - sessionStartedAt));
     const totalSec = Math.ceil(remainingMs / 1000);
     const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
     const secs = String(totalSec % 60).padStart(2, '0');
     sessionTimerText.textContent = remainingMs > 0 ? `${mins}:${secs}` : '00:00';
-    sessionTimerBadge.classList.toggle('timer-warn', remainingMs <= 5 * 60 * 1000);
+    const warnMs = activeSessionDurationMs <= 5 * 60 * 1000 ? 60 * 1000 : 5 * 60 * 1000;
+    sessionTimerBadge.classList.toggle('timer-warn', remainingMs <= warnMs);
     if (remainingMs <= 0) {
       stopSessionTimer();
       if (!interviewEnded) {
-        lockInterviewInputs('The 30-minute interview limit has been reached. You can still finish and submit your Clinical Reasoning Record.');
+        const minsLabel = Math.round(activeSessionDurationMs / 60000);
+        lockInterviewInputs(`The ${minsLabel}-minute interview limit has been reached. You can still finish and submit your Clinical Reasoning Record.`);
       }
     }
   };
@@ -395,7 +418,7 @@ function updateCaseReadiness() {
   } else if (!aiOnline) {
     startBtnLabel.textContent = 'Connect an AI Engine (Top Right)';
   } else {
-    startBtnLabel.textContent = `Begin ${selectedSupportLevel} Case`;
+    startBtnLabel.textContent = selectedTimeMode === 'rapid' ? `Begin 5-Min Rapid ${selectedSupportLevel} Case` : `Begin ${selectedSupportLevel} Case`;
   }
   const message = totalAvailable === 0
     ? 'No complete Cardiology cases are available. Check the dataset workbook for missing required fields.'
@@ -528,6 +551,51 @@ function bindEvents() {
     });
   });
 
+  if (timeModeToggle) {
+    timeModeToggle.querySelectorAll('.pace-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedTimeMode = btn.dataset.timeMode === 'rapid' ? 'rapid' : 'standard';
+        timeModeToggle.querySelectorAll('.pace-pill').forEach(b => b.classList.toggle('active', b === btn));
+        updateCaseReadiness();
+      });
+    });
+  }
+
+  if (escalateBtn) {
+    escalateBtn.addEventListener('click', handleUrgentEscalation);
+  }
+
+  if (openCustomCaseBtn) {
+    openCustomCaseBtn.addEventListener('click', openCustomCaseModal);
+  }
+  if (closeCustomCaseModalBtn) closeCustomCaseModalBtn.addEventListener('click', closeCustomCaseModal);
+  if (cancelCustomCaseBtn) cancelCustomCaseBtn.addEventListener('click', closeCustomCaseModal);
+  if (customCaseModalBackdrop) {
+    customCaseModalBackdrop.addEventListener('click', (e) => {
+      if (e.target === customCaseModalBackdrop) closeCustomCaseModal();
+    });
+  }
+  if (saveCustomCaseBtn) {
+    saveCustomCaseBtn.addEventListener('click', () => {
+      const payload = readCustomCaseForm();
+      if (!payload) return;
+      saveCustomCaseLocal(payload);
+      renderSavedCustomCases();
+      setCustomCaseFeedback('Saved to your browser! Click "Play" on the setup screen or "Save & Start Case".', 'ok');
+    });
+  }
+  if (customCaseForm) {
+    customCaseForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = readCustomCaseForm();
+      if (!payload) return;
+      saveCustomCaseLocal(payload);
+      renderSavedCustomCases();
+      closeCustomCaseModal();
+      await startCustomCaseSession(payload);
+    });
+  }
+
   startConsultationBtn.addEventListener('click', async () => {
     setNotice(setupNoticeBanner, '');
     if (navigator.onLine === false && (isRemoteHost() || isUsingCloudProvider())) {
@@ -552,6 +620,8 @@ function bindEvents() {
         body: JSON.stringify({
           sessionId: activeSessionId,
           supportLevel: selectedSupportLevel,
+          timeMode: selectedTimeMode,
+          smartOrdering: true,
           previousVariants,
           aiConfig: activeAiConfig
         })
@@ -658,7 +728,11 @@ function bindEvents() {
       const result = document.createElement('dd');
       label.textContent = data.label;
       result.textContent = data.result || 'No result is documented for this case.';
-      group.append(label, result);
+      group.append(label);
+      if (data.id === 'ecg' || data.ecgProfile) {
+        group.append(buildEcgStripElement(data.ecgProfile || 'normal'));
+      }
+      group.append(result);
       investigationResults.append(group);
       investigationSelect.selectedOptions[0].disabled = true;
       investigationSelect.selectedIndex = 0;
@@ -924,7 +998,27 @@ function launchInterviewWorkspace(data) {
   const c = data.caseData;
   encounterVersion += 1;
   interviewEnded = false;
+  activeEscalated = false;
+  activeSessionDurationMs = Number(data.maxDurationMs) || STANDARD_DURATION_MS;
+  activeSessionMaxTurns = Number(data.maxTurns) || STANDARD_MAX_TURNS;
   setNotice(evaluationStatusMessage, '');
+
+  if (activePaceBadge) {
+    activePaceBadge.classList.toggle('hidden', data.timeMode !== 'rapid');
+  }
+  if (liveVitalsBadge) {
+    liveVitalsBadge.classList.toggle('hidden', data.supportLevel !== 'Advanced');
+  }
+  if (telemetryBar) {
+    telemetryBar.classList.remove('vitals-drifting', 'vitals-critical', 'vitals-stabilized');
+  }
+  if (escalateBtn) {
+    const showEscalate = data.supportLevel !== 'Beginner';
+    escalateBtn.classList.toggle('hidden', !showEscalate);
+    escalateBtn.classList.remove('escalated');
+    escalateBtn.disabled = !showEscalate;
+    escalateBtn.textContent = 'Escalate Urgent Care';
+  }
 
   const investigationOptions = c.investigationOptions || [];
   const placeholder = new Option('Select exam or investigation...', '', true, true);
@@ -935,7 +1029,7 @@ function launchInterviewWorkspace(data) {
   investigationStatus.textContent = '';
   investigationPanel.classList.toggle('hidden', investigationOptions.length === 0);
   requestInvestigationBtn.disabled = investigationOptions.length === 0;
-  questionsCountBadge.textContent = `0 valid · 0/${SESSION_MAX_TURNS} turns`;
+  questionsCountBadge.textContent = `0 valid · 0/${activeSessionMaxTurns} turns`;
 
   chatQuestionInput.disabled = false;
   chatQuestionInput.value = '';
@@ -1118,10 +1212,13 @@ async function sendQuestionToPatient(questionText, isGuided) {
 
     appendAgentStep(data.agent);
     appendChatBubble(data.replyRole || 'patient', data.reply);
+    if (data.vitals) {
+      updateTelemetryDisplay(data.vitals, data.vitalsStatus, data.vitalsChanged || []);
+    }
     const turns = data.learnerTurnCount || 0;
     currentTurnCount = turns;
-    questionsCountBadge.textContent = `${data.validQuestionsCount || 0} valid · ${turns}/${SESSION_MAX_TURNS} turns`;
-    if (data.agent?.action === 'end_interview' || turns >= SESSION_MAX_TURNS) {
+    questionsCountBadge.textContent = `${data.validQuestionsCount || 0} valid · ${turns}/${activeSessionMaxTurns} turns`;
+    if (data.agent?.action === 'end_interview' || turns >= activeSessionMaxTurns) {
       lockInterviewInputs();
     }
   } catch {
@@ -1248,7 +1345,59 @@ function averageScore(records, key) {
 
 function renderConsultationReview(r) {
   document.getElementById('reviewSupportSummaryPill').textContent =
-    `${r.supportLevel} · ${r.supportActionsUsed} support action(s)`;
+    `${r.supportLevel}${r.timeMode === 'rapid' ? ' · 5-Min Rapid' : ''} · ${r.supportActionsUsed} support action(s)`;
+
+  const escCard = document.getElementById('escalationReviewCard');
+  const escBadge = document.getElementById('escalationStatusBadge');
+  const escSummary = document.getElementById('escalationSummaryText');
+  if (escCard && r.escalationReview) {
+    escCard.classList.remove('hidden');
+    escBadge.textContent = r.escalationReview.badge || 'Reviewed';
+    escBadge.className = 'decision-badge';
+    if (r.escalationReview.status === 'appropriate' || r.escalationReview.status === 'reasonable') escBadge.classList.add('good');
+    else if (r.escalationReview.status === 'late' || r.escalationReview.status === 'premature') escBadge.classList.add('warn');
+    else if (r.escalationReview.status === 'missed') escBadge.classList.add('alert');
+    escSummary.textContent = r.escalationReview.summary || '';
+  } else if (escCard) {
+    escCard.classList.add('hidden');
+  }
+
+  const stewBadge = document.getElementById('stewardshipVerdictBadge');
+  const stewSummary = document.getElementById('stewardshipSummaryText');
+  if (stewBadge && r.testStewardship) {
+    stewBadge.textContent = r.testStewardship.verdict || 'Reviewed';
+    stewBadge.className = 'decision-badge';
+    if (/high-yield|targeted/i.test(r.testStewardship.verdict)) stewBadge.classList.add('good');
+    else if (/broad|shotgun|no tests/i.test(r.testStewardship.verdict)) stewBadge.classList.add('warn');
+    stewSummary.textContent = r.testStewardship.summary || '';
+  }
+
+  const clueGrid = document.getElementById('clueChecklistGrid');
+  const clueCount = document.getElementById('clueCoverageCount');
+  if (clueGrid) {
+    clueGrid.replaceChildren();
+    const items = Array.isArray(r.clueChecklist) ? r.clueChecklist : [];
+    const foundCount = items.filter(i => i.uncovered).length;
+    if (clueCount) clueCount.textContent = `${foundCount}/${items.length} uncovered`;
+    items.forEach(item => {
+      const card = document.createElement('article');
+      card.className = `clue-item${item.uncovered ? ' uncovered' : ''}`;
+      const top = document.createElement('div');
+      top.className = 'clue-item-top';
+      const lbl = document.createElement('span');
+      lbl.className = 'clue-item-label';
+      lbl.textContent = item.label;
+      const pill = document.createElement('span');
+      pill.className = `clue-pill ${item.uncovered ? 'found' : 'missed'}`;
+      pill.textContent = item.uncovered ? '✓ Uncovered' : '○ Missed';
+      top.append(lbl, pill);
+      const det = document.createElement('p');
+      det.className = 'clue-item-detail';
+      det.textContent = item.detail;
+      card.append(top, det);
+      clueGrid.appendChild(card);
+    });
+  }
 
   const vbox = document.getElementById('verificationBox');
   const vpill = document.getElementById('verificationStatusPill');
@@ -1557,4 +1706,394 @@ function renderProgressDashboard() {
       `;
     })
     .join('');
+}
+
+
+// ============================================================================
+// V9 HELPERS: LIVE VITALS, ESCALATION, VISUAL ECG STRIPS & CUSTOM CASE MAKER
+// ============================================================================
+function updateTelemetryDisplay(vitals, status, changedKeys = []) {
+  const map = [
+    ['bp', vBp],
+    ['hr', vHr],
+    ['rr', vRr],
+    ['temp', vTemp],
+    ['spo2', vSpo2]
+  ];
+  map.forEach(([key, node]) => {
+    if (!node || !vitals[key]) return;
+    node.textContent = vitals[key];
+    node.classList.remove('vital-shifted');
+    if (changedKeys.includes(key)) {
+      void node.offsetWidth;
+      node.classList.add('vital-shifted');
+    }
+  });
+  if (telemetryBar) {
+    telemetryBar.classList.remove('vitals-drifting', 'vitals-critical', 'vitals-stabilized');
+    if (status === 'drifting') telemetryBar.classList.add('vitals-drifting');
+    else if (status === 'critical') telemetryBar.classList.add('vitals-critical');
+    else if (status === 'stabilized') telemetryBar.classList.add('vitals-stabilized');
+  }
+  if (liveVitalsBadge) {
+    if (status === 'critical') liveVitalsBadge.textContent = 'Live Telemetry · Unstable';
+    else if (status === 'drifting') liveVitalsBadge.textContent = 'Live Telemetry · Trending';
+    else if (status === 'stabilized') liveVitalsBadge.textContent = 'Live Telemetry · Stabilizing';
+    else liveVitalsBadge.textContent = 'Live Telemetry';
+  }
+}
+
+async function handleUrgentEscalation() {
+  if (interviewEnded || activeEscalated) return;
+  const ok = window.confirm('Flag this patient for urgent emergency escalation now? You can still continue focused questions and complete your Clinical Reasoning Record.');
+  if (!ok) return;
+  const version = encounterVersion;
+  escalateBtn.disabled = true;
+  try {
+    const res = await fetch('/api/escalate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId: activeSessionId })
+    });
+    const data = await res.json();
+    if (version !== encounterVersion) return;
+    if (!res.ok) {
+      appendChatBubble('coach', data.error || 'Could not log urgent escalation.');
+      escalateBtn.disabled = false;
+      return;
+    }
+    activeEscalated = true;
+    escalateBtn.classList.add('escalated');
+    escalateBtn.textContent = `Escalated · T${data.escalatedAtTurn}`;
+    escalateBtn.disabled = true;
+    if (data.vitals) {
+      updateTelemetryDisplay(data.vitals, data.vitalsStatus || 'stabilized', []);
+    }
+    appendChatBubble('coach', data.message);
+  } catch {
+    if (version === encounterVersion && !interviewEnded) {
+      escalateBtn.disabled = false;
+      showConnectivityIssue(INTERNET_RETRY_MSG);
+    }
+  }
+}
+
+function buildEcgStripElement(profile) {
+  const wrap = document.createElement('div');
+  wrap.className = 'ecg-strip-card';
+
+  const meta = document.createElement('div');
+  meta.className = 'ecg-strip-meta';
+  const left = document.createElement('span');
+  left.textContent = 'RHYTHM STRIP · LEAD II / PRECORDIAL VIEW';
+  const right = document.createElement('span');
+  right.textContent = '25 mm/s · 10 mm/mV';
+  meta.append(left, right);
+
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 600 100');
+  svg.setAttribute('class', 'ecg-strip-svg');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Simulated clinical ECG rhythm strip');
+
+  const defs = document.createElementNS(svgNS, 'defs');
+  const pat = document.createElementNS(svgNS, 'pattern');
+  const patId = `ecgGrid-${Math.random().toString(36).slice(2, 8)}`;
+  pat.setAttribute('id', patId);
+  pat.setAttribute('width', '25');
+  pat.setAttribute('height', '25');
+  pat.setAttribute('patternUnits', 'userSpaceOnUse');
+
+  const minorPath = document.createElementNS(svgNS, 'path');
+  minorPath.setAttribute('d', 'M 5 0 L 5 25 M 10 0 L 10 25 M 15 0 L 15 25 M 20 0 L 20 25 M 0 5 L 25 5 M 0 10 L 25 10 M 0 15 L 25 15 M 0 20 L 25 20');
+  minorPath.setAttribute('stroke', '#f8d7da');
+  minorPath.setAttribute('stroke-width', '0.6');
+  minorPath.setAttribute('fill', 'none');
+
+  const majorPath = document.createElementNS(svgNS, 'path');
+  majorPath.setAttribute('d', 'M 25 0 L 0 0 0 25');
+  majorPath.setAttribute('stroke', '#eeb4ba');
+  majorPath.setAttribute('stroke-width', '1');
+  majorPath.setAttribute('fill', 'none');
+
+  pat.append(minorPath, majorPath);
+  defs.appendChild(pat);
+  svg.appendChild(defs);
+
+  const bg = document.createElementNS(svgNS, 'rect');
+  bg.setAttribute('width', '600');
+  bg.setAttribute('height', '100');
+  bg.setAttribute('fill', `url(#${patId})`);
+  svg.appendChild(bg);
+
+  const trace = document.createElementNS(svgNS, 'path');
+  trace.setAttribute('d', generateEcgPath(profile));
+  trace.setAttribute('fill', 'none');
+  trace.setAttribute('stroke', '#17191c');
+  trace.setAttribute('stroke-width', '1.75');
+  trace.setAttribute('stroke-linecap', 'round');
+  trace.setAttribute('stroke-linejoin', 'round');
+  svg.appendChild(trace);
+
+  wrap.append(meta, svg);
+  return wrap;
+}
+
+function generateEcgPath(profile) {
+  const base = 58;
+  let d = `M 6 ${base} L 14 ${base} L 14 ${base - 24} L 24 ${base - 24} L 24 ${base} L 34 ${base}`;
+  const addBeat = (x, opts = {}) => {
+    const {
+      pAmp = 5, prDep = 0, qAmp = 5, rAmp = 34, sAmp = 9,
+      stShift = 0, stConcave = false, tAmp = 10, wide = false,
+      noP = false, mShape = false, tInvert = false
+    } = opts;
+    const tHeight = tInvert ? -Math.abs(tAmp) : tAmp;
+    if (!noP) {
+      d += ` L ${x + 6} ${base} Q ${x + 12} ${base - pAmp} ${x + 18} ${base + prDep}`;
+    } else {
+      d += ` L ${x + 18} ${base}`;
+    }
+    if (wide) {
+      d += ` L ${x + 22} ${base + 4} L ${x + 31} ${base - rAmp * 0.85} L ${x + 41} ${base + sAmp * 1.9} L ${x + 50} ${base + 3} Q ${x + 62} ${base + 14} ${x + 74} ${base}`;
+    } else if (mShape) {
+      d += ` L ${x + 24} ${base + 4} L ${x + 28} ${base - 18} L ${x + 31} ${base - 5} L ${x + 36} ${base - 26} L ${x + 40} ${base + 6} L ${x + 46} ${base} Q ${x + 58} ${base - tHeight} ${x + 70} ${base}`;
+    } else {
+      const qx = x + 23;
+      const rx = x + 27;
+      const sx = x + 31;
+      const jx = x + 35;
+      const jy = base - stShift;
+      d += ` L ${qx} ${base + qAmp} L ${rx} ${base - rAmp} L ${sx} ${base + sAmp} L ${jx} ${jy}`;
+      if (stShift >= 8 && !stConcave) {
+        d += ` Q ${jx + 12} ${jy - 6} ${jx + 28} ${base - 4} L ${jx + 34} ${base}`;
+      } else if (stConcave) {
+        d += ` Q ${jx + 10} ${jy + 2} ${jx + 22} ${base - tHeight - 4} Q ${jx + 30} ${base - tHeight * 0.4} ${jx + 36} ${base}`;
+      } else {
+        d += ` L ${jx + 10} ${jy} Q ${jx + 20} ${base - tHeight} ${jx + 32} ${base}`;
+      }
+    }
+  };
+
+  if (profile === 'vtach') {
+    for (let x = 36; x < 560; x += 38) {
+      d += ` L ${x + 4} ${base + 12} L ${x + 15} ${base - 32} L ${x + 27} ${base + 24} L ${x + 36} ${base}`;
+    }
+  } else if (profile === 'afib') {
+    const starts = [36, 98, 178, 232, 326, 384, 466, 518];
+    let cur = 34;
+    starts.forEach((sx, idx) => {
+      while (cur + 10 < sx + 14) {
+        const wob = ((cur + idx * 7) % 3) - 1;
+        d += ` L ${cur + 5} ${base + wob * 2.2}`;
+        cur += 10;
+      }
+      addBeat(sx, { noP: true, rAmp: 31, tAmp: 7 });
+      cur = sx + 68;
+    });
+  } else if (profile === 'aflutter') {
+    for (let x = 36; x < 540; x += 58) {
+      d += ` L ${x + 7} ${base + 8} L ${x + 14} ${base - 5} L ${x + 21} ${base + 8} L ${x + 26} ${base - 30} L ${x + 30} ${base + 8} L ${x + 38} ${base - 5} L ${x + 45} ${base + 8} L ${x + 54} ${base - 5}`;
+    }
+  } else if (profile === 'svt') {
+    for (let x = 34; x < 552; x += 42) {
+      d += ` L ${x + 6} ${base} L ${x + 10} ${base + 4} L ${x + 14} ${base - 32} L ${x + 18} ${base + 7} L ${x + 24} ${base} Q ${x + 30} ${base - 7} ${x + 38} ${base}`;
+    }
+  } else if (profile === 'chb') {
+    const qrsPositions = [110, 345, 520];
+    let x = 40;
+    while (x < 575) {
+      const qHit = qrsPositions.find(q => Math.abs(q - x) < 16);
+      if (qHit) {
+        d += ` L ${qHit} ${base + 5} L ${qHit + 10} ${base - 28} L ${qHit + 22} ${base + 18} L ${qHit + 32} ${base} Q ${qHit + 44} ${base + 10} ${qHit + 56} ${base}`;
+        x = qHit + 60;
+      } else {
+        d += ` L ${x + 6} ${base} Q ${x + 12} ${base - 7} ${x + 18} ${base}`;
+        x += 62;
+      }
+    }
+  } else if (profile === 'pvc') {
+    const beats = [
+      { x: 40, wide: false },
+      { x: 140, wide: false },
+      { x: 215, wide: true },
+      { x: 355, wide: false },
+      { x: 455, wide: false }
+    ];
+    beats.forEach(b => addBeat(b.x, b.wide ? { noP: true, wide: true, rAmp: 36, sAmp: 12 } : {}));
+  } else if (profile === 'stemi') {
+    for (let x = 40; x < 520; x += 92) addBeat(x, { stShift: 12, stConcave: false, rAmp: 34 });
+  } else if (profile === 'pericarditis') {
+    for (let x = 40; x < 520; x += 92) addBeat(x, { prDep: 3.5, stShift: 7, stConcave: true, tAmp: 11 });
+  } else if (profile === 'nstemi') {
+    for (let x = 40; x < 520; x += 92) addBeat(x, { stShift: -7, tInvert: true, tAmp: 9 });
+  } else if (profile === 'arvc') {
+    const xs = [40, 132, 224, 302, 412, 504];
+    xs.forEach((x, i) => addBeat(x, i === 3 ? { noP: true, wide: true, rAmp: 30 } : { tInvert: true, tAmp: 10 }));
+  } else if (profile === 'irbbb') {
+    for (let x = 40; x < 520; x += 98) addBeat(x, { mShape: true });
+  } else if (profile === 'nonspecific') {
+    for (let x = 40; x < 520; x += 96) addBeat(x, { stShift: -2.5, tAmp: 3 });
+  } else {
+    for (let x = 40; x < 520; x += 102) addBeat(x, {});
+  }
+
+  d += ` L 594 ${base}`;
+  return d;
+}
+
+function getSavedCustomCases() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CUSTOM_CASES_KEY));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomCaseLocal(item) {
+  const list = getSavedCustomCases().filter(c => c.id !== item.id);
+  list.unshift(item);
+  try {
+    localStorage.setItem(CUSTOM_CASES_KEY, JSON.stringify(list.slice(0, 15)));
+  } catch {}
+}
+
+function deleteCustomCaseLocal(id) {
+  const list = getSavedCustomCases().filter(c => c.id !== id);
+  try {
+    localStorage.setItem(CUSTOM_CASES_KEY, JSON.stringify(list));
+  } catch {}
+  renderSavedCustomCases();
+}
+
+function setCustomCaseFeedback(msg, tone) {
+  if (!customCaseFeedback) return;
+  customCaseFeedback.classList.remove('hidden', 'ok', 'err');
+  if (!msg) {
+    customCaseFeedback.textContent = '';
+    customCaseFeedback.classList.add('hidden');
+    return;
+  }
+  customCaseFeedback.textContent = msg;
+  if (tone) customCaseFeedback.classList.add(tone);
+}
+
+function openCustomCaseModal() {
+  setCustomCaseFeedback('', '');
+  if (customCaseModalBackdrop) customCaseModalBackdrop.classList.remove('hidden');
+}
+
+function closeCustomCaseModal() {
+  if (customCaseModalBackdrop) customCaseModalBackdrop.classList.add('hidden');
+}
+
+function readCustomCaseForm() {
+  const patientName = document.getElementById('ccPatientName')?.value.trim() || '';
+  const age = document.getElementById('ccAge')?.value.trim() || '55';
+  const sex = document.getElementById('ccSex')?.value || 'adult';
+  const urgencyTier = document.getElementById('ccUrgency')?.value || 'stable';
+  const diagnosis = document.getElementById('ccDiagnosis')?.value.trim() || '';
+  const opening = document.getElementById('ccOpening')?.value.trim() || '';
+  const symptoms = document.getElementById('ccSymptoms')?.value.trim() || '';
+  if (!patientName || !diagnosis || !opening || !symptoms) {
+    setCustomCaseFeedback('Fill in Patient Name, Hidden Diagnosis, Opening Statement, and Symptoms.', 'err');
+    return null;
+  }
+  return {
+    id: 'cc-' + Date.now().toString(36),
+    title: `${patientName} · Custom Case`,
+    patientName,
+    age,
+    sex,
+    urgencyTier,
+    diagnosis,
+    opening,
+    symptoms,
+    onset: document.getElementById('ccOnset')?.value.trim() || '',
+    negatives: document.getElementById('ccNegatives')?.value.trim() || '',
+    pastHistory: document.getElementById('ccPastHistory')?.value.trim() || '',
+    bp: document.getElementById('ccBp')?.value.trim() || '128/78 mmHg',
+    hr: document.getElementById('ccHr')?.value.trim() || '84 bpm',
+    rr: document.getElementById('ccRr')?.value.trim() || '16/min',
+    temp: document.getElementById('ccTemp')?.value.trim() || '36.8 °C',
+    spo2: document.getElementById('ccSpo2')?.value.trim() || '98% room air',
+    exam: document.getElementById('ccExam')?.value.trim() || '',
+    ecgProfile: document.getElementById('ccEcgProfile')?.value || 'normal',
+    ecg: document.getElementById('ccEcg')?.value.trim() || '',
+    differentials: document.getElementById('ccDifferentials')?.value.trim() || ''
+  };
+}
+
+function renderSavedCustomCases() {
+  if (!savedCustomCasesWrap || !savedCustomCasesList) return;
+  const list = getSavedCustomCases();
+  savedCustomCasesList.replaceChildren();
+  savedCustomCasesWrap.classList.toggle('hidden', list.length === 0);
+  list.forEach(item => {
+    const row = document.createElement('div');
+    row.className = 'saved-custom-row';
+    const meta = document.createElement('div');
+    meta.className = 'saved-custom-meta';
+    const title = document.createElement('strong');
+    title.textContent = `${item.patientName}, ${item.age}y`;
+    const sub = document.createElement('span');
+    sub.textContent = item.urgencyTier === 'emergent' ? 'Urgent / Emergency' : 'Stable / Outpatient';
+    meta.append(title, sub);
+
+    const actions = document.createElement('div');
+    actions.className = 'saved-custom-actions';
+    const playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'btn-outline btn-sm';
+    playBtn.textContent = 'Play';
+    playBtn.addEventListener('click', () => startCustomCaseSession(item));
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn-ghost btn-sm';
+    delBtn.textContent = 'Delete';
+    delBtn.addEventListener('click', () => deleteCustomCaseLocal(item.id));
+
+    actions.append(playBtn, delBtn);
+    row.append(meta, actions);
+    savedCustomCasesList.appendChild(row);
+  });
+}
+
+async function startCustomCaseSession(customCase) {
+  setNotice(setupNoticeBanner, '');
+  if (!aiOnline) {
+    setNotice(setupNoticeBanner, 'Connect an AI engine in the top-right AI Settings before starting a custom case.');
+    return;
+  }
+  startConsultationBtn.disabled = true;
+  startBtnLabel.textContent = 'Starting custom case...';
+  try {
+    activeSessionId = createSessionId();
+    const res = await fetch('/api/start-session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId: activeSessionId,
+        supportLevel: selectedSupportLevel,
+        timeMode: selectedTimeMode,
+        smartOrdering: true,
+        customCase,
+        aiConfig: activeAiConfig
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setNotice(setupNoticeBanner, data.error || 'Could not start custom case.');
+      return;
+    }
+    launchInterviewWorkspace(data);
+  } catch {
+    showConnectivityIssue(INTERNET_RETRY_MSG);
+    setNotice(setupNoticeBanner, INTERNET_RETRY_MSG);
+  } finally {
+    updateCaseReadiness();
+  }
 }

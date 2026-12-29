@@ -2525,3 +2525,373 @@ button:disabled {
     border-top: 1px solid var(--border-hairline);
     border-radius: 0 0 var(--radius-md) var(--radius-md);
 }
+
+
+/* ========================================================================== */
+/* V9 UPGRADES: RAPID MODE, ESCALATION, LIVE VITALS, ECG STRIPS, CHECKLIST    */
+/* ========================================================================== */
+.pace-selector {
+    margin-top: 16px;
+    padding: 12px 14px;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.pace-label {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-muted);
+}
+
+.pace-pills {
+    display: inline-flex;
+    background: var(--bg-paper);
+    border: 1px solid var(--border-hairline);
+    border-radius: 999px;
+    padding: 2px;
+    gap: 2px;
+}
+
+.pace-pill {
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.pace-pill.active {
+    background: var(--navy-main);
+    color: #ffffff;
+}
+
+.pace-badge {
+    background: var(--amber-bg);
+    color: var(--amber-ink);
+    border: 1px solid var(--amber-border);
+}
+
+.vitals-live-badge {
+    background: var(--monitor-bg);
+    color: var(--monitor-hr);
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+}
+
+.btn-escalate {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--pulse-soft);
+    color: var(--pulse-crimson);
+    border: 1px solid var(--pulse-border);
+    padding: 7px 12px;
+    border-radius: var(--radius-sm);
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-escalate:hover:not(:disabled) {
+    background: var(--pulse-crimson);
+    color: #ffffff;
+    border-color: var(--pulse-crimson);
+}
+
+.btn-escalate.escalated {
+    background: var(--verified-bg);
+    color: var(--verified-green);
+    border-color: var(--verified-border);
+    opacity: 0.95;
+}
+
+/* LIVE CHANGING VITALS TELEMETRY STATES (ADVANCED ONLY) */
+.telemetry-bar.vitals-drifting {
+    box-shadow: inset 0 2px 0 #f59e0b;
+}
+
+.telemetry-bar.vitals-critical {
+    box-shadow: inset 0 2px 0 #ef4444;
+    background: #1a1216;
+}
+
+.telemetry-bar.vitals-stabilized {
+    box-shadow: inset 0 2px 0 #10b981;
+}
+
+.telemetry-val.vital-shifted {
+    color: #fbbf24 !important;
+    animation: vitalFlash 0.8s ease-out;
+}
+
+.telemetry-bar.vitals-critical .telemetry-val.vital-shifted {
+    color: #f87171 !important;
+}
+
+@keyframes vitalFlash {
+    0% { opacity: 0.35; }
+    100% { opacity: 1; }
+}
+
+/* VISUAL CLINICAL ECG STRIP */
+.ecg-strip-card {
+    margin: 6px 0 8px;
+    border: 1px solid #e5b8bc;
+    border-radius: var(--radius-sm);
+    background: #fff7f7;
+    overflow: hidden;
+}
+
+.ecg-strip-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 4px 9px;
+    background: #fce8ea;
+    border-bottom: 1px solid #f0c6ca;
+    font-family: var(--font-mono);
+    font-size: 0.67rem;
+    font-weight: 600;
+    color: #7f1d1d;
+    letter-spacing: 0.03em;
+}
+
+.ecg-strip-svg {
+    display: block;
+    width: 100%;
+    height: 92px;
+}
+
+/* REVIEW: ESCALATION & TEST STEWARDSHIP CARDS */
+.decisions-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+}
+
+.decision-card {
+    background: var(--bg-paper);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-lg);
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.decision-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.decision-badge {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--navy-soft);
+    color: var(--navy-main);
+}
+
+.decision-badge.good {
+    background: var(--verified-bg);
+    color: var(--verified-green);
+}
+
+.decision-badge.warn {
+    background: var(--amber-bg);
+    color: var(--amber-ink);
+}
+
+.decision-badge.alert {
+    background: var(--pulse-soft);
+    color: var(--pulse-crimson);
+}
+
+/* REVIEW: CLUE COVERAGE CHECKLIST */
+.clue-checklist-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 10px;
+}
+
+.clue-item {
+    background: var(--bg-paper);
+    border: 1px solid var(--border-hairline);
+    border-left: 3px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.clue-item.uncovered {
+    border-left-color: var(--verified-green);
+    background: #fbfefb;
+}
+
+.clue-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.clue-item-label {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--ink-primary);
+}
+
+.clue-pill {
+    font-family: var(--font-mono);
+    font-size: 0.67rem;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.clue-pill.found {
+    background: var(--verified-bg);
+    color: var(--verified-green);
+}
+
+.clue-pill.missed {
+    background: var(--bg-subtle);
+    color: var(--ink-muted);
+}
+
+.clue-item-detail {
+    font-size: 0.81rem;
+    color: var(--ink-secondary);
+    line-height: 1.45;
+}
+
+/* CUSTOM CASE MAKER */
+.custom-case-trigger {
+    margin-top: 10px;
+}
+
+.saved-custom-wrap {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-hairline);
+}
+
+.saved-custom-head {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-muted);
+    margin-bottom: 8px;
+}
+
+.saved-custom-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.saved-custom-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-sm);
+}
+
+.saved-custom-meta {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.saved-custom-meta strong {
+    font-size: 0.84rem;
+    color: var(--ink-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.saved-custom-meta span {
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+}
+
+.saved-custom-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.custom-case-modal {
+    max-width: 680px;
+}
+
+.custom-form-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.custom-form-grid.two-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.custom-vitals-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.custom-case-modal select {
+    padding: 10px 11px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    background: #fcfbf9;
+    color: var(--ink-primary);
+    font-family: inherit;
+    font-size: 0.88rem;
+}
+
+.custom-modal-footer {
+    margin: 6px -22px -16px;
+}
+
+@media (max-width: 640px) {
+    .custom-form-grid,
+    .custom-form-grid.two-col,
+    .custom-vitals-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+}
