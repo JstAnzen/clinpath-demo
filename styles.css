@@ -2453,3 +2453,25 @@ button:disabled {
 .btn-banner-retry:hover {
     background: #fef3c7;
 }
+
+
+/* === Consultation Mode Editorial Hierarchy Polish === */
+.radio-title {
+  font-family: var(--font-serif);
+  font-size: 1.12rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.radio-tag {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--navy-main);
+}
+
+.radio-card.selected {
+  background: #f2f5fa;
+}
