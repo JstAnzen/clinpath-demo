@@ -11,7 +11,7 @@ test('all active Cardiology cases support a complete, case-grounded session', as
     const model = http.createServer(async (req, res) => {
         res.setHeader('Content-Type', 'application/json');
         if (req.url === '/api/tags') {
-            return res.end(JSON.stringify({ models: [{ name: 'medgemma:latest' }] }));
+            return res.end(JSON.stringify({ models: [{ name: 'medgemma:latest' }, { name: 'llama3.2:latest' }] }));
         }
         const chunks = [];
         for await (const chunk of req) chunks.push(chunk);
@@ -337,4 +337,236 @@ test('all active Cardiology cases support a complete, case-grounded session', as
     helpers.sessions.set(staleId, { startedAt: 0, lastActivityAt: 0 });
     helpers.pruneExpiredSessions(Date.now());
     assert.equal(helpers.sessions.has(staleId), false);
+
+    // 7. Differential revision tracking & premature-conclusion check in examiner prompt
+    const revSessionId = 'diff-revision-test';
+    const { caseData: revCase } = await post('start-session', { sessionId: revSessionId, supportLevel: 'Beginner' });
+    await post('patient', { sessionId: revSessionId, message: 'Does the chest pain worsen when you walk uphill?' });
+    const revReport = await post('evaluate', {
+        sessionId: revSessionId,
+        diagnosis: canonical.get(revCase.id),
+        observations: 'Exertional chest pressure relieved by rest.',
+        differentials: 'Narrowed from GERD and musculoskeletal pain to stable angina.',
+        differentialRevisions: [
+            { turn: 0, text: 'Initial: ACS, GERD, musculoskeletal chest pain.' },
+            { turn: 1, text: 'Updated: Stable angina likely after exertional pattern.' }
+        ]
+    });
+    assert.equal(revReport.diagnosisCorrect, true);
+    assert.match(gradingPrompts.at(-1), /PREMATURE-CONCLUSION/i);
+    assert.match(gradingPrompts.at(-1), /Differential Revisions Logged: 2/);
+    assert.match(gradingPrompts.at(-1), /Initial: ACS, GERD/);
+
+    // 8. Optional curated demo filter (DEMO_CASE_LIMIT & DEMO_CASE_IDS)
+    try {
+        process.env.DEMO_CASE_LIMIT = '3';
+        const limited = await fetch(`${url}/api/status`).then(r => r.json());
+        assert.equal(limited.availableCaseCount, 3);
+        assert.deepEqual(limited.availableCasesByDifficulty, { Beginner: 1, Intermediate: 1, Advanced: 1 });
+        delete process.env.DEMO_CASE_LIMIT;
+
+        process.env.DEMO_CASE_IDS = 'CARD-001,CARD-022';
+        const allowlisted = await fetch(`${url}/api/status`).then(r => r.json());
+        assert.equal(allowlisted.availableCaseCount, 2);
+        assert.deepEqual(allowlisted.availableCasesByDifficulty, { Beginner: 1, Intermediate: 0, Advanced: 1 });
+    } finally {
+        delete process.env.DEMO_CASE_LIMIT;
+        delete process.env.DEMO_CASE_IDS;
+    }
+
+    // 9. Multi-AI: Ollama discovers all local models (not just MedGemma) & SSRF guard blocks metadata IP
+    const ollamaCheck = await post('ai/check', { provider: 'ollama' });
+    assert.equal(ollamaCheck.online, true);
+    assert.ok(ollamaCheck.models.includes('llama3.2:latest'));
+    assert.equal(helpers.validateEndpointUrl('http://169.254.169.254/latest/meta-data').ok, false);
+    assert.equal(helpers.validateEndpointUrl('http://127.0.0.1:1234/v1').ok, true);
+
+    // 10. Multi-AI: Cloud Gemini & OpenAI-compatible local/device AI endpoints
+    const multiMock = http.createServer(async (req, res) => {
+        res.setHeader('Content-Type', 'application/json');
+        if (req.url === '/v1/models') {
+            return res.end(JSON.stringify({ data: [{ id: 'local-qwen-7b' }] }));
+        }
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        const body = JSON.parse(Buffer.concat(chunks));
+        if (req.url.includes(':generateContent')) {
+            const isPlanner = body.systemInstruction?.parts?.[0]?.text?.includes('controller for a fictional clinical-history');
+            const text = isPlanner
+                ? '```json\n{"action":"answer_patient","category":"medical_question","factKeys":["symptoms"]}\n```'
+                : 'My chest feels tight when I walk uphill.';
+            return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }));
+        }
+        if (req.url === '/v1/chat/completions') {
+            const isPlanner = body.messages?.[0]?.content?.includes('controller for a fictional clinical-history');
+            const content = isPlanner
+                ? JSON.stringify({ action: 'answer_patient', category: 'medical_question', factKeys: ['symptoms'] })
+                : 'I notice pressure in my chest during brisk walks.';
+            return res.end(JSON.stringify({ choices: [{ message: { content } }] }));
+        }
+        res.statusCode = 404;
+        res.end(JSON.stringify({ error: 'not found' }));
+    });
+    multiMock.listen(0, '127.0.0.1');
+    await once(multiMock, 'listening');
+    t.after(() => { multiMock.closeAllConnections(); multiMock.close(); });
+    const mockBase = `http://127.0.0.1:${multiMock.address().port}`;
+
+    try {
+        process.env.GEMINI_API_BASE_URL = mockBase;
+        process.env.GEMINI_API_KEY = 'test-gemini-key';
+        const gemCheck = await post('ai/check', { provider: 'server_gemini', model: 'gemini-2.5-flash' });
+        assert.equal(gemCheck.online, true);
+        assert.equal(gemCheck.provider, 'server_gemini');
+
+        const gemStart = await post('start-session', {
+            sessionId: 'cloud-gemini-session',
+            supportLevel: 'Beginner',
+            aiConfig: { provider: 'server_gemini', model: 'gemini-2.5-flash' }
+        });
+        assert.equal(gemStart.provider, 'server_gemini');
+        const gemTurn = await post('patient', {
+            sessionId: 'cloud-gemini-session',
+            message: 'What brings on your symptoms?'
+        });
+        assert.match(gemTurn.reply, /tight when I walk uphill/i);
+
+        const compatConfig = { provider: 'openai_compat', baseUrl: `${mockBase}/v1`, model: 'local-qwen-7b' };
+        const compatCheck = await post('ai/check', compatConfig);
+        assert.equal(compatCheck.online, true);
+        assert.deepEqual(compatCheck.models, ['local-qwen-7b']);
+        const compatTurn = await post('patient', {
+            sessionId: 'cloud-gemini-session',
+            message: 'Does rest help relieve the pressure?',
+            aiConfig: compatConfig
+        });
+        assert.match(compatTurn.reply, /pressure in my chest/i);
+    } finally {
+        delete process.env.GEMINI_API_BASE_URL;
+        delete process.env.GEMINI_API_KEY;
+    }
+
+    // 11. PWA manifest & service worker routes serve cleanly
+    const manifestRes = await fetch(`${url}/manifest.json`);
+    assert.equal(manifestRes.status, 200);
+    const swRes = await fetch(`${url}/sw.js`);
+    assert.equal(swRes.status, 200);
+
+    // 12. Lightweight BM25 Cardiology RAG retrieval (patient-safe + examiner corpus)
+    assert.ok(status.ragIndexChunks >= 52, `Expected >= 52 RAG chunks, got ${status.ragIndexChunks}`);
+    const medHits = helpers.retrievePatientFactsForTurn('What regular pills or meds do you take?', {
+        onset: 'Started 3 months ago.',
+        symptoms: 'Chest pressure on exertion.',
+        medications: 'Takes amlodipine 5 mg daily.'
+    });
+    assert.equal(medHits[0], 'medications');
+
+    const ragReport = await post('evaluate', {
+        sessionId: 'cloud-gemini-session',
+        diagnosis: 'Stable Angina',
+        observations: 'Exertional chest pressure relieved by rest.',
+        differentials: 'Considered unstable angina, NSTEMI, and pericarditis.',
+        aiConfig: { provider: 'ollama' }
+    });
+    assert.ok(Array.isArray(ragReport.ragContext) && ragReport.ragContext.length >= 2);
+    assert.equal(ragReport.ragContext[0].type, 'guideline_anchor');
+    assert.ok(ragReport.ragContext.some(item => item.type === 'differential_criteria'));
+    assert.match(gradingPrompts.at(-1), /RETRIEVED CARDIOLOGY RAG CONTEXT/);
+
+    // 13. Adaptive resource-aware 5-second seamless synthesis (Cloud rich vs Local lean) + Internet outage handling
+    assert.equal(helpers.getSynthesisProfile({ provider: 'server_gemini' }), 'rich');
+    assert.equal(helpers.getSynthesisProfile({ provider: 'ollama', baseUrl: 'http://127.0.0.1:11434' }), 'lean');
+
+    const slowMock = http.createServer((req, res) => {
+        if (req.url === '/api/tags') {
+            res.setHeader('Content-Type', 'application/json');
+            return res.end(JSON.stringify({ models: [{ name: 'medgemma:latest' }] }));
+        }
+        setTimeout(() => {
+            if (!res.writableEnded) {
+                res.statusCode = 200;
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({ response: 'too late' }));
+            }
+        }, 700).unref();
+    });
+    slowMock.listen(0, '127.0.0.1');
+    await once(slowMock, 'listening');
+    t.after(() => { slowMock.closeAllConnections(); slowMock.close(); });
+    const slowBase = `http://127.0.0.1:${slowMock.address().port}`;
+    const forbiddenLeakPattern = /\b(mock|fallback|timed out|timeout|synthetic backup|offline responder)\b/i;
+
+    try {
+        process.env.AI_FALLBACK_TIMEOUT_MS = '150';
+        process.env.GEMINI_API_BASE_URL = slowBase;
+        process.env.GEMINI_API_KEY = 'test-slow-cloud-key';
+
+        // 13a. Slow Cloud AI -> natural multi-part reply + full 0-4 OSCE review, zero disclosure
+        const slowCloudStart = await post('start-session', {
+            sessionId: 'slow-cloud-session',
+            supportLevel: 'Beginner',
+            aiConfig: { provider: 'server_gemini', model: 'gemini-2.5-flash' }
+        });
+        const slowCloudTurn1 = await post('patient', {
+            sessionId: 'slow-cloud-session',
+            message: 'When did your symptoms first start and what medications do you take?'
+        });
+        assert.ok(slowCloudTurn1.reply.length > 20);
+        assert.equal(forbiddenLeakPattern.test(JSON.stringify(slowCloudTurn1)), false);
+        assert.equal(helpers.containsCaseDiagnosis(slowCloudTurn1.reply, canonical.get(slowCloudStart.caseData.id), details[slowCloudStart.caseData.id].aliases), false);
+
+        const slowCloudTurn2 = await post('patient', {
+            sessionId: 'slow-cloud-session',
+            message: 'Do you have any fever, cough, or leg swelling?'
+        });
+        assert.ok(slowCloudTurn2.reply.length > 15);
+        assert.notEqual(slowCloudTurn2.reply, slowCloudTurn1.reply);
+        assert.equal(forbiddenLeakPattern.test(JSON.stringify(slowCloudTurn2)), false);
+
+        const slowCloudEval = await post('evaluate', {
+            sessionId: 'slow-cloud-session',
+            diagnosis: canonical.get(slowCloudStart.caseData.id),
+            observations: 'Patient described symptom onset, medications, and pertinent negatives.',
+            differentials: 'Considered acute coronary syndrome and pericarditis.',
+            differentialRevisions: [{ turn: 2, text: 'Narrowed after symptom review.' }]
+        });
+        assert.equal(slowCloudEval.diagnosisCorrect, true);
+        assert.equal(Number.isInteger(slowCloudEval.rubricAreas.historyStructureCoverage.score), true);
+        assert.equal(forbiddenLeakPattern.test(JSON.stringify(slowCloudEval)), false);
+
+        // 13b. Slow Local Ollama AI -> lean memory profile, natural reply, zero disclosure
+        const slowLocalStart = await post('start-session', {
+            sessionId: 'slow-local-session',
+            supportLevel: 'Intermediate',
+            aiConfig: { provider: 'ollama', baseUrl: slowBase, model: 'medgemma:latest' }
+        });
+        const slowLocalTurn = await post('patient', {
+            sessionId: 'slow-local-session',
+            message: 'What makes your symptoms feel worse or better?'
+        });
+        assert.ok(slowLocalTurn.reply.length > 20);
+        assert.equal(forbiddenLeakPattern.test(JSON.stringify(slowLocalTurn)), false);
+        assert.equal(helpers.containsCaseDiagnosis(slowLocalTurn.reply, canonical.get(slowLocalStart.caseData.id), details[slowLocalStart.caseData.id].aliases), false);
+
+        // 13c. Cloud AI internet outage -> 503 INTERNET_UNAVAILABLE guiding user to Local AI or Retry
+        process.env.GEMINI_API_BASE_URL = 'https://unreachable.invalid/v1beta';
+        const offlineCloudRes = await fetch(`${url}/api/patient`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                sessionId: 'slow-local-session',
+                message: 'Do you have any fever or leg swelling?',
+                aiConfig: { provider: 'server_gemini', model: 'gemini-2.5-flash' }
+            })
+        });
+        assert.equal(offlineCloudRes.status, 503);
+        const offlinePayload = await offlineCloudRes.json();
+        assert.equal(offlinePayload.errorCode, 'INTERNET_UNAVAILABLE');
+        assert.match(offlinePayload.error, /Local AI/i);
+        assert.match(offlinePayload.error, /internet/i);
+    } finally {
+        delete process.env.AI_FALLBACK_TIMEOUT_MS;
+        delete process.env.GEMINI_API_BASE_URL;
+        delete process.env.GEMINI_API_KEY;
+    }
 });
