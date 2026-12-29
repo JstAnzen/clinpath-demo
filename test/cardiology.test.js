@@ -387,6 +387,13 @@ test('all active Cardiology cases support a complete, case-grounded session', as
         if (req.url === '/v1/models') {
             return res.end(JSON.stringify({ data: [{ id: 'local-qwen-7b' }] }));
         }
+        if (req.url.startsWith('/models')) {
+            if (req.url.includes('key=bad-gemini-key')) {
+                res.statusCode = 400;
+                return res.end(JSON.stringify({ error: { message: 'API key not valid.' } }));
+            }
+            return res.end(JSON.stringify({ models: [{ name: 'models/gemini-2.5-flash' }] }));
+        }
         const chunks = [];
         for await (const chunk of req) chunks.push(chunk);
         const body = JSON.parse(Buffer.concat(chunks));
@@ -418,6 +425,12 @@ test('all active Cardiology cases support a complete, case-grounded session', as
         const gemCheck = await post('ai/check', { provider: 'server_gemini', model: 'gemini-2.5-flash' });
         assert.equal(gemCheck.online, true);
         assert.equal(gemCheck.provider, 'server_gemini');
+
+        const badKeyCheck = await post('ai/check', { provider: 'custom_gemini', apiKey: 'bad-gemini-key', model: 'gemini-2.5-flash' });
+        assert.equal(badKeyCheck.online, false);
+        assert.match(badKeyCheck.error, /not valid/i);
+        const goodKeyCheck = await post('ai/check', { provider: 'custom_gemini', apiKey: 'valid-personal-key', model: 'gemini-2.5-flash' });
+        assert.equal(goodKeyCheck.online, true);
 
         const gemStart = await post('start-session', {
             sessionId: 'cloud-gemini-session',
@@ -564,6 +577,50 @@ test('all active Cardiology cases support a complete, case-grounded session', as
         assert.equal(offlinePayload.errorCode, 'INTERNET_UNAVAILABLE');
         assert.match(offlinePayload.error, /Local AI/i);
         assert.match(offlinePayload.error, /internet/i);
+
+        // 13d. Slow AI open-ended opener & repeated question (exercises cleanFactSentence & natural repetition)
+        process.env.GEMINI_API_BASE_URL = slowBase;
+        const slowOpenerStart = await post('start-session', {
+            sessionId: 'slow-opener-repeat',
+            supportLevel: 'Beginner',
+            aiConfig: { provider: 'server_gemini', model: 'gemini-2.5-flash' }
+        });
+        assert.equal(helpers.getSynthesisProfile({ provider: 'server_gemini' }), 'rich');
+        const openerTurn = await post('patient', {
+            sessionId: 'slow-opener-repeat',
+            message: 'What brings you in today?'
+        });
+        assert.ok(openerTurn.reply.length > 20);
+        assert.equal(forbiddenLeakPattern.test(JSON.stringify(openerTurn)), false);
+        const repeatTurn1 = await post('patient', {
+            sessionId: 'slow-opener-repeat',
+            message: 'What regular medications do you take?'
+        });
+        const repeatTurn2 = await post('patient', {
+            sessionId: 'slow-opener-repeat',
+            message: 'What regular medications do you take?'
+        });
+        assert.equal(repeatTurn2.inputType, 'repeated_question');
+        assert.ok(repeatTurn2.reply.length > 15 && repeatTurn1.reply.length > 15);
+        assert.equal(forbiddenLeakPattern.test(JSON.stringify(repeatTurn2)), false);
+        assert.equal(helpers.containsCaseDiagnosis(repeatTurn2.reply, canonical.get(slowOpenerStart.caseData.id), details[slowOpenerStart.caseData.id].aliases), false);
+
+        // 13e. Lean cache stays strictly bounded (<= 2 entries) for Local Ollama sessions
+        helpers.CLINICAL_CLAUSE_CACHE.clear();
+        for (let idx = 0; idx < 3; idx += 1) {
+            const sid = `lean-cap-${idx}`;
+            await post('start-session', {
+                sessionId: sid,
+                supportLevel: 'Beginner',
+                aiConfig: { provider: 'ollama', baseUrl: slowBase, model: 'medgemma:latest' }
+            });
+            await post('patient', { sessionId: sid, message: 'When did your symptoms begin?' });
+        }
+        assert.ok(helpers.CLINICAL_CLAUSE_CACHE.size <= 2, `Expected lean cache <= 2, got ${helpers.CLINICAL_CLAUSE_CACHE.size}`);
+
+        // 13f. X-Powered-By header is disabled
+        const statusRes = await fetch(`${url}/api/status`);
+        assert.equal(statusRes.headers.get('x-powered-by'), null);
     } finally {
         delete process.env.AI_FALLBACK_TIMEOUT_MS;
         delete process.env.GEMINI_API_BASE_URL;
