@@ -422,20 +422,20 @@ test('all active Cardiology cases support a complete, case-grounded session', as
     try {
         process.env.GEMINI_API_BASE_URL = mockBase;
         process.env.GEMINI_API_KEY = 'test-gemini-key';
-        const gemCheck = await post('ai/check', { provider: 'server_gemini', model: 'gemini-2.5-flash' });
+        const gemCheck = await post('ai/check', { provider: 'server_gemini', model: 'gemini-4-hydrogen' });
         assert.equal(gemCheck.online, true);
         assert.equal(gemCheck.provider, 'server_gemini');
 
-        const badKeyCheck = await post('ai/check', { provider: 'custom_gemini', apiKey: 'bad-gemini-key', model: 'gemini-2.5-flash' });
+        const badKeyCheck = await post('ai/check', { provider: 'custom_gemini', apiKey: 'bad-gemini-key', model: 'gemini-4-hydrogen' });
         assert.equal(badKeyCheck.online, false);
         assert.match(badKeyCheck.error, /not valid/i);
-        const goodKeyCheck = await post('ai/check', { provider: 'custom_gemini', apiKey: 'valid-personal-key', model: 'gemini-2.5-flash' });
+        const goodKeyCheck = await post('ai/check', { provider: 'custom_gemini', apiKey: 'valid-personal-key', model: 'gemini-4-hydrogen' });
         assert.equal(goodKeyCheck.online, true);
 
         const gemStart = await post('start-session', {
             sessionId: 'cloud-gemini-session',
             supportLevel: 'Beginner',
-            aiConfig: { provider: 'server_gemini', model: 'gemini-2.5-flash' }
+            aiConfig: { provider: 'server_gemini', model: 'gemini-4-hydrogen' }
         });
         assert.equal(gemStart.provider, 'server_gemini');
         const gemTurn = await post('patient', {
@@ -518,7 +518,7 @@ test('all active Cardiology cases support a complete, case-grounded session', as
         const slowCloudStart = await post('start-session', {
             sessionId: 'slow-cloud-session',
             supportLevel: 'Beginner',
-            aiConfig: { provider: 'server_gemini', model: 'gemini-2.5-flash' }
+            aiConfig: { provider: 'server_gemini', model: 'gemini-4-hydrogen' }
         });
         const slowCloudTurn1 = await post('patient', {
             sessionId: 'slow-cloud-session',
@@ -569,7 +569,7 @@ test('all active Cardiology cases support a complete, case-grounded session', as
             body: JSON.stringify({
                 sessionId: 'slow-local-session',
                 message: 'Do you have any fever or leg swelling?',
-                aiConfig: { provider: 'server_gemini', model: 'gemini-2.5-flash' }
+                aiConfig: { provider: 'server_gemini', model: 'gemini-4-hydrogen' }
             })
         });
         assert.equal(offlineCloudRes.status, 503);
@@ -583,7 +583,7 @@ test('all active Cardiology cases support a complete, case-grounded session', as
         const slowOpenerStart = await post('start-session', {
             sessionId: 'slow-opener-repeat',
             supportLevel: 'Beginner',
-            aiConfig: { provider: 'server_gemini', model: 'gemini-2.5-flash' }
+            aiConfig: { provider: 'server_gemini', model: 'gemini-4-hydrogen' }
         });
         assert.equal(helpers.getSynthesisProfile({ provider: 'server_gemini' }), 'rich');
         const openerTurn = await post('patient', {
