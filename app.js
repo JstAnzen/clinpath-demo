@@ -2,6 +2,7 @@ const STORAGE_KEY = 'clinpath_ai_progress_v6';
 const PATIENT_VARIANTS_KEY = 'clinpath_last_patient_variants';
 const AI_CONFIG_KEY = 'clinpath_ai_provider_v1';
 const CUSTOM_CASES_KEY = 'clinpath_custom_cases_v1';
+const THEME_STORAGE_KEY = 'clinpath_theme_v1';
 const RUBRIC_SCALE_MAX = 4;
 const STANDARD_DURATION_MS = 30 * 60 * 1000;
 const STANDARD_MAX_TURNS = 30;
@@ -72,8 +73,9 @@ const progressView = document.getElementById('progressView');
 // Nav & Status
 const navPracticeBtn = document.getElementById('navPracticeBtn');
 const navProgressBtn = document.getElementById('navProgressBtn');
-const brandHomeBtn = document.getElementById('brandHomeBtn');
 const aiStatusPill = document.getElementById('aiStatusPill');
+const themeToggleBtn = document.getElementById('themeToggleBtn');
+let isThemeAnimating = false;
 const aiStatusDot = document.getElementById('aiStatusDot');
 const statusText = document.getElementById('statusText');
 
@@ -105,6 +107,14 @@ const cancelCustomCaseBtn = document.getElementById('cancelCustomCaseBtn');
 const customCaseForm = document.getElementById('customCaseForm');
 const saveCustomCaseBtn = document.getElementById('saveCustomCaseBtn');
 const customCaseFeedback = document.getElementById('customCaseFeedback');
+const confirmModalBackdrop = document.getElementById('confirmModalBackdrop');
+const confirmModalKicker = document.getElementById('confirmModalKicker');
+const confirmModalTitle = document.getElementById('confirmModalTitle');
+const confirmModalMessage = document.getElementById('confirmModalMessage');
+const closeConfirmModalBtn = document.getElementById('closeConfirmModalBtn');
+const confirmModalCancelBtn = document.getElementById('confirmModalCancelBtn');
+const confirmModalOkBtn = document.getElementById('confirmModalOkBtn');
+let confirmModalResolver = null;
 
 const vBp = document.getElementById('vBp');
 const vHr = document.getElementById('vHr');
@@ -271,7 +281,9 @@ window.addEventListener('DOMContentLoaded', async () => {
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
+  initTheme();
   bindEvents();
+  initCustomCaseBuilder();
   renderSavedCustomCases();
   await checkAiConnection();
 });
@@ -459,8 +471,10 @@ function showView(viewName) {
 
 function bindEvents() {
   navPracticeBtn.addEventListener('click', () => showView('setup'));
-  brandHomeBtn.addEventListener('click', () => showView('setup'));
   navProgressBtn.addEventListener('click', () => showView('progress'));
+  if (themeToggleBtn) {
+    themeToggleBtn.addEventListener('click', toggleThemeWithCornerAnimation);
+  }
   aiStatusPill.addEventListener('click', () => openAiModal());
   closeAiModalBtn.addEventListener('click', () => closeAiModal());
   if (cancelAiModalBtn) cancelAiModalBtn.addEventListener('click', () => closeAiModal());
@@ -468,7 +482,11 @@ function bindEvents() {
     if (e.target === aiModalBackdrop) closeAiModal();
   });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !aiModalBackdrop.classList.contains('hidden')) closeAiModal();
+    if (e.key === 'Escape') {
+      if (confirmModalBackdrop && !confirmModalBackdrop.classList.contains('hidden')) resolveConfirmDialog(false);
+      else if (customCaseModalBackdrop && !customCaseModalBackdrop.classList.contains('hidden')) closeCustomCaseModal();
+      else if (!aiModalBackdrop.classList.contains('hidden')) closeAiModal();
+    }
   });
 
   if (installAppBtn) {
@@ -569,6 +587,14 @@ function bindEvents() {
     openCustomCaseBtn.addEventListener('click', openCustomCaseModal);
   }
   if (closeCustomCaseModalBtn) closeCustomCaseModalBtn.addEventListener('click', closeCustomCaseModal);
+  if (closeConfirmModalBtn) closeConfirmModalBtn.addEventListener('click', () => resolveConfirmDialog(false));
+  if (confirmModalCancelBtn) confirmModalCancelBtn.addEventListener('click', () => resolveConfirmDialog(false));
+  if (confirmModalOkBtn) confirmModalOkBtn.addEventListener('click', () => resolveConfirmDialog(true));
+  if (confirmModalBackdrop) {
+    confirmModalBackdrop.addEventListener('click', (e) => {
+      if (e.target === confirmModalBackdrop) resolveConfirmDialog(false);
+    });
+  }
   if (cancelCustomCaseBtn) cancelCustomCaseBtn.addEventListener('click', closeCustomCaseModal);
   if (customCaseModalBackdrop) {
     customCaseModalBackdrop.addEventListener('click', (e) => {
@@ -1047,13 +1073,15 @@ function launchInterviewWorkspace(data) {
   datasetNotice.textContent = [
     metadata.caseId ? `Case ${metadata.caseId}` : '',
     metadata.variantId ? `Variant ${metadata.variantId}` : '',
-    /^approved$/i.test(reviewStatus) ? `Review status: ${reviewStatus}` : `Prototype draft · Educator review required`
+    c.isCustomCase || /custom sandbox/i.test(reviewStatus)
+      ? 'Custom sandbox case (saved locally in browser)'
+      : (/^approved$/i.test(reviewStatus) ? `Review status: ${reviewStatus}` : 'Prototype draft · Educator review required')
   ].filter(Boolean).join(' · ');
 
   const levelLabels = {
     Beginner: 'Beginner · Guided learning',
-    Intermediate: 'Intermediate · On-demand hints',
-    Advanced: 'Advanced · Independent reasoning'
+    Intermediate: 'Intermediate · Triage & hints',
+    Advanced: 'Advanced · Live telemetry'
   };
   activeSupportBadge.textContent = levelLabels[data.supportLevel] || data.supportLevel;
 
@@ -1274,7 +1302,14 @@ function renderDifferentialRevisions() {
 async function submitAndEvaluate() {
   setNotice(evaluationStatusMessage, '');
   if (!diagnosisInput.value.trim()) {
-    const proceed = window.confirm('You have not entered a provisional assessment yet. Submit your consultation anyway?');
+    const proceed = await showConfirmDialog({
+      kicker: 'Provisional Assessment Missing',
+      title: 'Submit without a diagnosis?',
+      message: 'You have not entered a provisional assessment yet. You can go back to type your leading diagnosis or submit the consultation as-is.',
+      confirmLabel: 'Submit Anyway',
+      cancelLabel: 'Go Back',
+      tone: 'primary'
+    });
     if (!proceed) {
       diagnosisInput.focus();
       return;
@@ -1436,7 +1471,7 @@ function renderConsultationReview(r) {
   document.getElementById('reviewCaseStatus').textContent = [
     source.caseId ? `Case ${source.caseId}` : '',
     source.variantId ? `Variant ${source.variantId}` : '',
-    /^approved$/i.test(statusLabel) ? `Review status: ${statusLabel}` : `Unreviewed prototype draft · ${statusLabel}`,
+    /custom sandbox/i.test(statusLabel) ? 'Custom sandbox case' : (/^approved$/i.test(statusLabel) ? `Review status: ${statusLabel}` : `Unreviewed prototype draft · ${statusLabel}`),
     source.reviewer ? `Reviewer: ${source.reviewer}${source.reviewerQualification ? ` (${source.reviewerQualification})` : ''}` : ''
   ].filter(Boolean).join(' · ');
 
@@ -1745,7 +1780,14 @@ function updateTelemetryDisplay(vitals, status, changedKeys = []) {
 
 async function handleUrgentEscalation() {
   if (interviewEnded || activeEscalated) return;
-  const ok = window.confirm('Flag this patient for urgent emergency escalation now? You can still continue focused questions and complete your Clinical Reasoning Record.');
+  const ok = await showConfirmDialog({
+    kicker: 'Acute Clinical Triage',
+    title: 'Confirm Urgent Escalation',
+    message: 'Flag this patient for urgent emergency escalation and stabilization now? You can still continue focused questions and complete your Clinical Reasoning Record afterward.',
+    confirmLabel: 'Escalate Now',
+    cancelLabel: 'Cancel',
+    tone: 'danger'
+  });
   if (!ok) return;
   const version = encounterVersion;
   escalateBtn.disabled = true;
@@ -1943,6 +1985,331 @@ function generateEcgPath(profile) {
   return d;
 }
 
+// ============================================================================
+// V10 HELPERS: IN-APP CONFIRMATION MODAL & ZERO-TYPING CUSTOM CASE BUILDER
+// ============================================================================
+function showConfirmDialog({ kicker = 'Confirm Action', title = 'Are you sure?', message = '', confirmLabel = 'Confirm', cancelLabel = 'Cancel', tone = 'primary' } = {}) {
+  if (!confirmModalBackdrop) return Promise.resolve(true);
+  if (confirmModalResolver) {
+    const prev = confirmModalResolver;
+    confirmModalResolver = null;
+    prev(false);
+  }
+  confirmModalKicker.textContent = kicker;
+  confirmModalTitle.textContent = title;
+  confirmModalMessage.textContent = message;
+  confirmModalCancelBtn.textContent = cancelLabel;
+  confirmModalOkBtn.textContent = confirmLabel;
+  confirmModalOkBtn.className = tone === 'danger' ? 'btn-danger' : 'btn-primary';
+  confirmModalBackdrop.classList.remove('hidden');
+  confirmModalOkBtn.focus();
+  return new Promise(resolve => {
+    confirmModalResolver = resolve;
+  });
+}
+
+function resolveConfirmDialog(answer) {
+  if (confirmModalBackdrop) confirmModalBackdrop.classList.add('hidden');
+  if (confirmModalResolver) {
+    const fn = confirmModalResolver;
+    confirmModalResolver = null;
+    fn(Boolean(answer));
+  }
+}
+
+const CUSTOM_NAME_POOLS = {
+  male: ['Arjun Nair', 'Daniel Brooks', 'Karthik Rao', 'Omar Al-Harbi', 'Marcus Reid', 'Rohan Verma', 'David Kim'],
+  female: ['Meera Menon', 'Hannah Patel', 'Nadia Hassan', 'Priya Iyer', 'Elena Morales', 'Claire Bennett', 'Sara Ahmed'],
+  adult: ['Alex Morgan', 'Samira Kulkarni', 'Jordan Taylor', 'Robin Mathew', 'Casey Lin']
+};
+
+const CUSTOM_VITALS_PRESETS = {
+  normal: { bpSys: 126, bpDia: 78, hr: 78, rr: 16, temp: 36.8, spo2: 98 },
+  tachy: { bpSys: 112, bpDia: 72, hr: 158, rr: 21, temp: 36.9, spo2: 96 },
+  shock: { bpSys: 86, bpDia: 54, hr: 124, rr: 26, temp: 36.7, spo2: 93 },
+  htn: { bpSys: 214, bpDia: 122, hr: 112, rr: 26, temp: 36.9, spo2: 91 },
+  brady: { bpSys: 94, bpDia: 58, hr: 36, rr: 17, temp: 36.6, spo2: 97 }
+};
+
+const CUSTOM_ONSET_TEXT = {
+  acute_minutes: 'Started abruptly about 45 minutes ago while sitting still and has not eased up.',
+  acute_hours: 'Began roughly 3 to 4 hours ago and has steadily become harder to ignore.',
+  subacute_days: 'Has been building gradually over the past 4 days.',
+  chronic_weeks: 'Has been recurring over the past few weeks, mainly during physical effort.',
+  paroxysmal: 'Comes on out of nowhere in distinct episodes that start and stop suddenly.'
+};
+
+const CUSTOM_SEVERITY_TEXT = {
+  mild: 'Mild and nagging, around 3–4/10 in intensity.',
+  moderate: 'Moderate and clearly limiting usual activity, around 6/10.',
+  severe: 'Severe and distressing, around 8–9/10 and hard to stay comfortable.'
+};
+
+const CUSTOM_CONDITION_TEMPLATES = {
+  stemi: {
+    label: 'Acute ST-Elevation MI (STEMI)',
+    diagnosis: 'ST-Elevation Myocardial Infarction (STEMI)',
+    aliases: ['STEMI', 'Acute MI', 'Myocardial infarction', 'Heart attack', 'ACS'],
+    urgency: 'emergent',
+    ecgProfile: 'stemi',
+    onset: 'acute_minutes',
+    severity: 'severe',
+    vitals: { bpSys: 102, bpDia: 66, hr: 108, rr: 22, temp: 36.7, spo2: 95 },
+    opening: "I've had a heavy, squeezing pressure right in the middle of my chest that won't let up.",
+    symptoms: 'Crushing substernal chest pressure radiating toward the left shoulder and jaw, accompanied by cold sweats and nausea.',
+    negatives: 'No fever, no sharp pleuritic catch with deep breaths, and no tearing back pain.',
+    exam: 'Diaphoretic and uncomfortable; regular tachycardic rhythm with mild S4 gallop; lungs clear bilaterally.',
+    ecg: 'Localized convex ST-segment elevation in leads II, III, and aVF with reciprocal ST depression in aVL.',
+    troponin: 'Initial high-sensitivity troponin markedly elevated at 420 ng/L.',
+    differentials: ['NSTEMI', 'Type A Aortic Dissection', 'Acute Pericarditis', 'Pulmonary Embolism']
+  },
+  nstemi: {
+    label: 'Non-ST-Elevation MI (NSTEMI)',
+    diagnosis: 'Non-ST-Elevation Myocardial Infarction (NSTEMI)',
+    aliases: ['NSTEMI', 'Non-STEMI', 'Acute coronary syndrome', 'ACS'],
+    urgency: 'emergent',
+    ecgProfile: 'nstemi',
+    onset: 'acute_hours',
+    severity: 'moderate',
+    vitals: { bpSys: 146, bpDia: 88, hr: 96, rr: 19, temp: 36.8, spo2: 97 },
+    opening: "I've been getting a tight, heavy ache across my chest even while resting.",
+    symptoms: 'Intermittent substernal chest tightness now occurring at rest, radiating to the left arm with mild breathlessness.',
+    negatives: 'No fever, no relief from leaning forward, and no syncope.',
+    exam: 'Alert, mild discomfort; heart sounds regular without murmur or friction rub; lungs clear.',
+    ecg: 'Horizontal ST-segment depression and T-wave inversion in lateral leads without persistent ST elevation.',
+    troponin: 'Initial high-sensitivity troponin elevated at 145 ng/L, rising on repeat sampling.',
+    differentials: ['Unstable Angina', 'STEMI', 'Acute Pericarditis', 'GERD']
+  },
+  unstable_angina: {
+    label: 'Unstable Angina',
+    diagnosis: 'Unstable Angina',
+    aliases: ['Unstable angina', 'Crescendo angina', 'ACS', 'Acute coronary syndrome'],
+    urgency: 'emergent',
+    ecgProfile: 'nonspecific',
+    onset: 'subacute_days',
+    severity: 'moderate',
+    vitals: { bpSys: 140, bpDia: 84, hr: 88, rr: 18, temp: 36.8, spo2: 98 },
+    opening: 'My usual chest tightness has started happening with much less effort and even while sitting.',
+    symptoms: 'Crescendo exertional chest heaviness now occurring at rest for 15–20 minutes, partially eased by rest.',
+    negatives: 'No fever, no cough, and no positional chest pain.',
+    exam: 'Normal S1/S2 without murmurs or rubs; no peripheral edema; lungs clear.',
+    ecg: 'Nonspecific ST-T wave flattening without persistent ST elevation.',
+    troponin: 'Initial and repeat high-sensitivity troponin remain within the reference range.',
+    differentials: ['NSTEMI', 'Stable Angina', 'Pericarditis']
+  },
+  stable_angina: {
+    label: 'Stable Angina (Chronic Coronary Syndrome)',
+    diagnosis: 'Stable Angina',
+    aliases: ['Stable angina', 'Chronic coronary syndrome', 'Exertional angina', 'CAD'],
+    urgency: 'stable',
+    ecgProfile: 'normal',
+    onset: 'chronic_weeks',
+    severity: 'mild',
+    vitals: { bpSys: 134, bpDia: 80, hr: 74, rr: 15, temp: 36.8, spo2: 98 },
+    opening: 'Whenever I walk uphill or climb stairs quickly, my chest feels tight until I stop to catch my breath.',
+    symptoms: 'Predictable substernal chest tightness provoked by exertion or cold air, reliably resolving within 5 minutes of rest.',
+    negatives: 'No pain at rest, no diaphoresis, no syncope, and no nocturnal symptoms.',
+    exam: 'Comfortable at rest; regular rate and rhythm, no murmurs, clear lungs, no ankle edema.',
+    ecg: 'Resting 12-lead ECG while pain-free shows normal sinus rhythm with no acute ST-T changes.',
+    differentials: ['Unstable Angina', 'Aortic Stenosis', 'Musculoskeletal chest pain']
+  },
+  pericarditis: {
+    label: 'Acute Pericarditis',
+    diagnosis: 'Acute Pericarditis',
+    aliases: ['Pericarditis', 'Acute pericarditis'],
+    urgency: 'stable',
+    ecgProfile: 'pericarditis',
+    onset: 'subacute_days',
+    severity: 'moderate',
+    vitals: { bpSys: 122, bpDia: 74, hr: 98, rr: 18, temp: 37.7, spo2: 98 },
+    opening: 'I have a sharp chest pain that feels way worse when I lie flat or take a deep breath.',
+    symptoms: 'Sharp central pleuritic chest pain worse when supine and coughing, noticeably relieved when sitting upright and leaning forward.',
+    negatives: 'No tearing back pain, no crushing exertional pressure, and no leg swelling.',
+    exam: 'Scratchy pericardial friction rub best heard along the left sternal border when leaning forward.',
+    ecg: 'Widespread concave ST-segment elevation with PR-segment depression across multiple leads.',
+    troponin: 'High-sensitivity troponin is within the normal reference range.',
+    differentials: ['STEMI', 'Acute Myocarditis', 'Pulmonary Embolism']
+  },
+  tamponade: {
+    label: 'Cardiac Tamponade',
+    diagnosis: 'Cardiac Tamponade',
+    aliases: ['Cardiac tamponade', 'Pericardial tamponade', 'Tamponade'],
+    urgency: 'emergent',
+    ecgProfile: 'normal',
+    onset: 'acute_hours',
+    severity: 'severe',
+    vitals: { bpSys: 86, bpDia: 58, hr: 124, rr: 26, temp: 37.0, spo2: 94 },
+    opening: "I feel dizzy, breathless, and like I'm about to pass out whenever I try to sit up.",
+    symptoms: 'Rapidly worsening shortness of breath, lightheadedness, and dull chest fullness.',
+    negatives: 'No productive cough, no unilateral leg swelling, and no tearing back pain.',
+    exam: 'Distended neck veins, muffled heart sounds, hypotension, and pulsus paradoxus > 15 mmHg.',
+    ecg: 'Sinus tachycardia with low QRS voltage and subtle electrical alternans.',
+    echo: 'Large circumferential pericardial effusion with diastolic right ventricular collapse.',
+    differentials: ['Pulmonary Embolism', 'Tension Pneumothorax', 'Cardiogenic Shock', 'STEMI']
+  },
+  dissection: {
+    label: 'Type A Aortic Dissection',
+    diagnosis: 'Type A Aortic Dissection',
+    aliases: ['Aortic dissection', 'Type A dissection', 'Acute aortic syndrome'],
+    urgency: 'emergent',
+    ecgProfile: 'normal',
+    onset: 'acute_minutes',
+    severity: 'severe',
+    vitals: { bpSys: 196, bpDia: 102, hr: 114, rr: 22, temp: 36.8, spo2: 96 },
+    opening: 'Out of nowhere I got the worst ripping pain in my chest shooting straight between my shoulder blades.',
+    symptoms: 'Abrupt, maximal-at-onset tearing chest pain radiating to the interscapular back with diaphoresis.',
+    negatives: 'No fever, no pleuritic relief on leaning forward, and no gradual exertional buildup.',
+    exam: 'Asymmetric radial pulses with a >20 mmHg systolic BP gap between arms and a new early diastolic decrescendo murmur.',
+    ecg: 'Sinus tachycardia with left ventricular hypertrophy strain pattern; no acute localized ST elevation.',
+    differentials: ['STEMI', 'Pulmonary Embolism', 'Acute Pericarditis']
+  },
+  afib: {
+    label: 'Atrial Fibrillation (AFib)',
+    diagnosis: 'Atrial Fibrillation',
+    aliases: ['AFib', 'A-fib', 'Atrial fibrillation'],
+    urgency: 'stable',
+    ecgProfile: 'afib',
+    onset: 'acute_hours',
+    severity: 'mild',
+    vitals: { bpSys: 126, bpDia: 78, hr: 132, rr: 18, temp: 36.8, spo2: 97 },
+    opening: 'My heart feels like it is fluttering and beating completely out of rhythm.',
+    symptoms: 'Irregular palpitations with mild fatigue and light exertional breathlessness.',
+    negatives: 'No crushing chest pain, no syncope, and no fever.',
+    exam: 'Irregularly irregular pulse with variable S1 intensity; lungs clear without crackles.',
+    ecg: 'Irregularly irregular narrow-complex rhythm at ~130 bpm with absent discrete P waves.',
+    differentials: ['Atrial Flutter', 'SVT (AVNRT)', 'Premature Ventricular Complexes']
+  },
+  aflutter: {
+    label: 'Typical Atrial Flutter',
+    diagnosis: 'Typical Atrial Flutter',
+    aliases: ['Atrial flutter', 'Flutter', 'Typical atrial flutter'],
+    urgency: 'stable',
+    ecgProfile: 'aflutter',
+    onset: 'acute_hours',
+    severity: 'moderate',
+    vitals: { bpSys: 130, bpDia: 80, hr: 150, rr: 19, temp: 36.8, spo2: 98 },
+    opening: 'My heart started racing steadily and feels like it is stuck on fast forward.',
+    symptoms: 'Persistent rapid regular palpitations with mild dizziness when standing quickly.',
+    negatives: 'No crushing chest pressure, no fainting, and no fever.',
+    exam: 'Regular rapid pulse near 150 bpm; heart sounds crisp without murmurs; clear lungs.',
+    ecg: 'Regular narrow-complex tachycardia at 150 bpm with classic sawtooth flutter waves in inferior leads.',
+    differentials: ['Atrial Fibrillation', 'AVNRT (SVT)', 'Sinus Tachycardia']
+  },
+  svt: {
+    label: 'SVT (AVNRT)',
+    diagnosis: 'Supraventricular Tachycardia (AVNRT)',
+    aliases: ['SVT', 'AVNRT', 'Supraventricular tachycardia', 'PSVT'],
+    urgency: 'stable',
+    ecgProfile: 'svt',
+    onset: 'paroxysmal',
+    severity: 'moderate',
+    vitals: { bpSys: 112, bpDia: 72, hr: 186, rr: 20, temp: 36.8, spo2: 99 },
+    opening: 'My heart suddenly started pounding super fast out of nowhere like a switch flipped on.',
+    symptoms: 'Abrupt-onset rapid pounding in the chest and neck with mild lightheadedness.',
+    negatives: 'No chest pressure radiating to the arm, no syncope, and no fever.',
+    exam: 'Very fast, strictly regular pulse near 186 bpm; clear lungs; normal perfusion.',
+    ecg: 'Regular narrow-complex tachycardia at 186 bpm without clearly visible preceding P waves.',
+    differentials: ['Atrial Flutter', 'Atrial Fibrillation', 'Ventricular Tachycardia']
+  },
+  vtach: {
+    label: 'Sustained Ventricular Tachycardia (VTach)',
+    diagnosis: 'Sustained Monomorphic Ventricular Tachycardia',
+    aliases: ['VTach', 'VT', 'Ventricular tachycardia', 'Monomorphic VT'],
+    urgency: 'emergent',
+    ecgProfile: 'vtach',
+    onset: 'acute_minutes',
+    severity: 'severe',
+    vitals: { bpSys: 96, bpDia: 62, hr: 172, rr: 23, temp: 36.8, spo2: 94 },
+    opening: 'My heart is racing uncontrollably and the room feels like it is closing in on me.',
+    symptoms: 'Sustained rapid palpitations with presyncope, chest tightness, and clammy skin.',
+    negatives: 'No fever, no positional change, and no cough.',
+    exam: 'Pale, diaphoretic, rapid weak pulse; variable S1 intensity; cool extremities.',
+    ecg: 'Regular wide-complex tachycardia at 172 bpm with AV dissociation and occasional capture beats.',
+    differentials: ['SVT with aberrancy', 'Atrial Flutter with BBB', 'STEMI']
+  },
+  chb: {
+    label: 'Complete Heart Block (3rd-Degree AV Block)',
+    diagnosis: 'Complete Atrioventricular Block',
+    aliases: ['Complete heart block', 'Third-degree AV block', 'CHB', 'Complete AV block'],
+    urgency: 'emergent',
+    ecgProfile: 'chb',
+    onset: 'acute_hours',
+    severity: 'severe',
+    vitals: { bpSys: 94, bpDia: 56, hr: 34, rr: 18, temp: 36.6, spo2: 96 },
+    opening: 'I nearly blacked out twice today and feel completely wiped out even sitting down.',
+    symptoms: 'Recurrent near-syncope, profound fatigue, and dizziness unrelated to meals or standing.',
+    negatives: 'No chest tearing pain, no palpitations, and no fever.',
+    exam: 'Markedly bradycardic regular pulse at 34 bpm with intermittent cannon A waves in the neck veins.',
+    ecg: 'Complete AV dissociation with regular P waves independent of a slow regular escape rhythm at 34 bpm.',
+    differentials: ['Sinus Node Dysfunction', 'Second-Degree AV Block', 'Vasovagal Syncope']
+  },
+  hfref: {
+    label: 'Decompensated Heart Failure (HFrEF)',
+    diagnosis: 'Heart Failure with Reduced Ejection Fraction (HFrEF)',
+    aliases: ['Heart failure', 'HFrEF', 'CHF', 'Congestive heart failure', 'Decompensated heart failure'],
+    urgency: 'stable',
+    ecgProfile: 'nonspecific',
+    onset: 'subacute_days',
+    severity: 'moderate',
+    vitals: { bpSys: 116, bpDia: 72, hr: 96, rr: 22, temp: 36.8, spo2: 93 },
+    opening: "I've been waking up gasping for air at night and my shoes barely fit because my ankles are so swollen.",
+    symptoms: 'Worsening exertional dyspnea, orthopnea needing three pillows, paroxysmal nocturnal dyspnea, and bilateral ankle swelling.',
+    negatives: 'No fever, no sharp pleuritic pain, and no hemoptysis.',
+    exam: 'Elevated JVP, bibasilar lung crackles, displaced apex beat with S3 gallop, and pitting bilateral leg edema.',
+    echo: 'Dilated left ventricle with severely reduced ejection fraction (LVEF ~30%).',
+    differentials: ['HFpEF', 'COPD exacerbation', 'Pneumonia', 'Nephrotic syndrome']
+  },
+  aortic_stenosis: {
+    label: 'Severe Aortic Stenosis',
+    diagnosis: 'Aortic Stenosis',
+    aliases: ['Aortic stenosis', 'Severe aortic stenosis', 'AS'],
+    urgency: 'stable',
+    ecgProfile: 'normal',
+    onset: 'chronic_weeks',
+    severity: 'moderate',
+    vitals: { bpSys: 124, bpDia: 78, hr: 72, rr: 17, temp: 36.7, spo2: 97 },
+    opening: 'I get short of breath and nearly fainted when climbing the stairs yesterday.',
+    symptoms: 'Exertional dyspnea, lightheadedness/presyncope on stairs, and occasional exertional chest tightness.',
+    negatives: 'No fever, no orthopnea, and no tearing back pain.',
+    exam: 'Harsh late-peaking crescendo-decrescendo systolic murmur at the right upper sternal border radiating to the carotids, with slow-rising pulse.',
+    echo: 'Heavily calcified trileaflet aortic valve with severely restricted opening and high mean gradient.',
+    differentials: ['Hypertrophic Cardiomyopathy', 'Stable Angina', 'Mitral Regurgitation']
+  },
+  endocarditis: {
+    label: 'Infective Endocarditis',
+    diagnosis: 'Infective Endocarditis',
+    aliases: ['Endocarditis', 'Infective endocarditis', 'IE'],
+    urgency: 'emergent',
+    ecgProfile: 'normal',
+    onset: 'subacute_days',
+    severity: 'moderate',
+    vitals: { bpSys: 108, bpDia: 66, hr: 110, rr: 20, temp: 38.8, spo2: 97 },
+    opening: "I've had fevers, chills, and drenching night sweats for days and feel weaker every morning.",
+    symptoms: 'Persistent high fevers, chills, night sweats, fatigue, and mild breathlessness following a recent dental procedure.',
+    negatives: 'No tearing chest pain, no positional relief, and no wheezing.',
+    exam: 'Febrile and tachycardic; new regurgitant heart murmur and splinter hemorrhages under the fingernails.',
+    echo: 'Mobile echogenic vegetation attached to the mitral valve leaflet with moderate regurgitation.',
+    differentials: ['Acute Pericarditis', 'Acute Myocarditis', 'Pneumonia / Sepsis']
+  },
+  myocarditis: {
+    label: 'Acute Myocarditis',
+    diagnosis: 'Acute Myocarditis',
+    aliases: ['Myocarditis', 'Acute myocarditis'],
+    urgency: 'emergent',
+    ecgProfile: 'nonspecific',
+    onset: 'subacute_days',
+    severity: 'moderate',
+    vitals: { bpSys: 112, bpDia: 70, hr: 106, rr: 20, temp: 37.5, spo2: 96 },
+    opening: 'Ever since my flu-like bug last week, I have had dull chest discomfort and get winded walking across the room.',
+    symptoms: 'Progressive exertional dyspnea, fatigue, intermittent palpitations, and dull chest ache following a recent viral illness.',
+    negatives: 'No tearing back pain, no relief strictly by leaning forward, and no classic angina relief with rest.',
+    exam: 'Tachycardic with soft S1 and subtle S3 gallop; mild bibasilar crackles.',
+    ecg: 'Sinus tachycardia with diffuse nonspecific ST-T changes.',
+    troponin: 'High-sensitivity troponin significantly elevated at 310 ng/L.',
+    differentials: ['Acute Pericarditis', 'NSTEMI', 'Dilated Cardiomyopathy']
+  }
+};
+
 function getSavedCustomCases() {
   try {
     const parsed = JSON.parse(localStorage.getItem(CUSTOM_CASES_KEY));
@@ -1980,9 +2347,185 @@ function setCustomCaseFeedback(msg, tone) {
   if (tone) customCaseFeedback.classList.add(tone);
 }
 
+function populateCustomNames(sex, keepCurrent = false) {
+  const sel = document.getElementById('ccPatientNameSelect');
+  if (!sel) return;
+  const current = keepCurrent ? sel.value : '';
+  const pool = CUSTOM_NAME_POOLS[sex] || CUSTOM_NAME_POOLS.adult;
+  sel.replaceChildren(...pool.map(n => new Option(n, n)));
+  if (current && pool.includes(current)) {
+    sel.value = current;
+  } else {
+    sel.value = pool[Math.floor(Math.random() * pool.length)];
+  }
+}
+
+function setVitalTag(el, text, tone) {
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'vital-status-tag';
+  if (tone) el.classList.add(tone);
+}
+
+function syncCustomVitalReadouts() {
+  const ageRange = document.getElementById('ccAgeRange');
+  const sysRange = document.getElementById('ccBpSysRange');
+  const diaRange = document.getElementById('ccBpDiaRange');
+  const hrRange = document.getElementById('ccHrRange');
+  const rrRange = document.getElementById('ccRrRange');
+  const tempRange = document.getElementById('ccTempRange');
+  const spo2Range = document.getElementById('ccSpo2Range');
+  if (!sysRange || !diaRange) return;
+
+  const age = Number(ageRange?.value || 58);
+  const sys = Number(sysRange.value);
+  let dia = Number(diaRange.value);
+  if (dia >= sys - 10) {
+    dia = Math.max(30, sys - 15);
+    diaRange.value = String(dia);
+  }
+  const hr = Number(hrRange.value);
+  const rr = Number(rrRange.value);
+  const temp = Number(tempRange.value);
+  const spo2 = Number(spo2Range.value);
+
+  const setText = (id, txt) => {
+    const n = document.getElementById(id);
+    if (n) n.textContent = txt;
+  };
+  setText('ccAgeVal', `${age} yrs`);
+  setText('ccBpSysVal', `${sys} mmHg`);
+  setText('ccBpDiaVal', `${dia} mmHg`);
+  setText('ccHrVal', `${hr} bpm`);
+  setText('ccRrVal', `${rr} /min`);
+  setText('ccTempVal', `${temp.toFixed(1)} °C`);
+  setText('ccSpo2Val', `${spo2}%`);
+
+  if (sys < 90) setVitalTag(document.getElementById('ccBpTag'), 'Hypotensive', 'alert');
+  else if (sys >= 180 || dia >= 115) setVitalTag(document.getElementById('ccBpTag'), 'Severe HTN', 'alert');
+  else if (sys >= 140 || dia >= 90) setVitalTag(document.getElementById('ccBpTag'), 'Elevated', 'warn');
+  else setVitalTag(document.getElementById('ccBpTag'), 'Normal', '');
+
+  if (hr < 50) setVitalTag(document.getElementById('ccHrTag'), 'Bradycardic', 'alert');
+  else if (hr >= 130) setVitalTag(document.getElementById('ccHrTag'), 'Severe Tachy', 'alert');
+  else if (hr > 100) setVitalTag(document.getElementById('ccHrTag'), 'Tachycardic', 'warn');
+  else setVitalTag(document.getElementById('ccHrTag'), 'Normal', '');
+
+  if (rr >= 24 || rr <= 10) setVitalTag(document.getElementById('ccRrTag'), rr >= 24 ? 'Tachypneic' : 'Bradypneic', 'alert');
+  else if (rr > 20) setVitalTag(document.getElementById('ccRrTag'), 'Elevated', 'warn');
+  else setVitalTag(document.getElementById('ccRrTag'), 'Normal', '');
+
+  if (temp >= 38.0) setVitalTag(document.getElementById('ccTempTag'), 'Febrile', 'alert');
+  else if (temp <= 35.5) setVitalTag(document.getElementById('ccTempTag'), 'Hypothermic', 'warn');
+  else setVitalTag(document.getElementById('ccTempTag'), 'Normal', '');
+
+  if (spo2 < 92) setVitalTag(document.getElementById('ccSpo2Tag'), 'Hypoxic', 'alert');
+  else if (spo2 < 95) setVitalTag(document.getElementById('ccSpo2Tag'), 'Borderline', 'warn');
+  else setVitalTag(document.getElementById('ccSpo2Tag'), 'Normal', '');
+}
+
+function applyCustomVitalsObject(v) {
+  if (!v) return;
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el && val != null) el.value = String(val);
+  };
+  setVal('ccBpSysRange', v.bpSys);
+  setVal('ccBpDiaRange', v.bpDia);
+  setVal('ccHrRange', v.hr);
+  setVal('ccRrRange', v.rr);
+  setVal('ccTempRange', v.temp);
+  setVal('ccSpo2Range', v.spo2);
+  syncCustomVitalReadouts();
+}
+
+function applyConditionTemplate(condKey) {
+  const tpl = CUSTOM_CONDITION_TEMPLATES[condKey] || CUSTOM_CONDITION_TEMPLATES.stemi;
+  const urg = document.getElementById('ccUrgency');
+  const onset = document.getElementById('ccOnsetSelect');
+  const sev = document.getElementById('ccSeveritySelect');
+  const ecg = document.getElementById('ccEcgProfile');
+  if (urg) urg.value = tpl.urgency;
+  if (onset) onset.value = tpl.onset;
+  if (sev) sev.value = tpl.severity;
+  if (ecg) ecg.value = tpl.ecgProfile;
+  applyCustomVitalsObject(tpl.vitals);
+}
+
+function initCustomCaseBuilder() {
+  const condSelect = document.getElementById('ccConditionSelect');
+  if (!condSelect) return;
+  condSelect.replaceChildren(
+    ...Object.entries(CUSTOM_CONDITION_TEMPLATES).map(([key, tpl]) => new Option(tpl.label, key))
+  );
+  condSelect.value = 'stemi';
+  condSelect.addEventListener('change', () => applyConditionTemplate(condSelect.value));
+
+  const sexSel = document.getElementById('ccSex');
+  populateCustomNames(sexSel ? sexSel.value : 'male', false);
+  if (sexSel) {
+    sexSel.addEventListener('change', () => populateCustomNames(sexSel.value, false));
+  }
+
+  const shuffleBtn = document.getElementById('shuffleCustomNameBtn');
+  if (shuffleBtn) {
+    shuffleBtn.addEventListener('click', () => {
+      const sel = document.getElementById('ccPatientNameSelect');
+      const pool = CUSTOM_NAME_POOLS[sexSel ? sexSel.value : 'male'] || CUSTOM_NAME_POOLS.adult;
+      if (!sel || pool.length < 2) return;
+      const others = pool.filter(n => n !== sel.value);
+      sel.value = others[Math.floor(Math.random() * others.length)];
+    });
+  }
+
+  const riskChips = document.getElementById('ccRiskChips');
+  if (riskChips) {
+    riskChips.querySelectorAll('.risk-chip').forEach(chip => {
+      chip.addEventListener('click', () => chip.classList.toggle('active'));
+    });
+  }
+
+  const presetRow = document.getElementById('ccVitalsPresets');
+  if (presetRow) {
+    presetRow.querySelectorAll('.preset-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const preset = CUSTOM_VITALS_PRESETS[btn.dataset.vpreset];
+        if (preset) applyCustomVitalsObject(preset);
+      });
+    });
+  }
+
+  ['ccAgeRange', 'ccBpSysRange', 'ccBpDiaRange', 'ccHrRange', 'ccRrRange', 'ccTempRange', 'ccSpo2Range'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('input', syncCustomVitalReadouts);
+  });
+
+  if (customCaseModalBackdrop) {
+    customCaseModalBackdrop.querySelectorAll('.stepper-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = document.getElementById(btn.dataset.target);
+        if (!target) return;
+        const step = Number(btn.dataset.delta || 1);
+        const min = Number(target.min);
+        const max = Number(target.max);
+        const next = Math.min(max, Math.max(min, Number(target.value) + step));
+        target.value = target.step && target.step.includes('.') ? next.toFixed(1) : String(Math.round(next));
+        syncCustomVitalReadouts();
+      });
+    });
+  }
+
+  applyConditionTemplate('stemi');
+}
+
 function openCustomCaseModal() {
   setCustomCaseFeedback('', '');
-  if (customCaseModalBackdrop) customCaseModalBackdrop.classList.remove('hidden');
+  syncCustomVitalReadouts();
+  if (customCaseModalBackdrop) {
+    customCaseModalBackdrop.classList.remove('hidden');
+    const body = customCaseModalBackdrop.querySelector('.modal-body');
+    if (body) body.scrollTop = 0;
+  }
 }
 
 function closeCustomCaseModal() {
@@ -1990,39 +2533,63 @@ function closeCustomCaseModal() {
 }
 
 function readCustomCaseForm() {
-  const patientName = document.getElementById('ccPatientName')?.value.trim() || '';
-  const age = document.getElementById('ccAge')?.value.trim() || '55';
-  const sex = document.getElementById('ccSex')?.value || 'adult';
-  const urgencyTier = document.getElementById('ccUrgency')?.value || 'stable';
-  const diagnosis = document.getElementById('ccDiagnosis')?.value.trim() || '';
-  const opening = document.getElementById('ccOpening')?.value.trim() || '';
-  const symptoms = document.getElementById('ccSymptoms')?.value.trim() || '';
-  if (!patientName || !diagnosis || !opening || !symptoms) {
-    setCustomCaseFeedback('Fill in Patient Name, Hidden Diagnosis, Opening Statement, and Symptoms.', 'err');
-    return null;
-  }
+  const condKey = document.getElementById('ccConditionSelect')?.value || 'stemi';
+  const tpl = CUSTOM_CONDITION_TEMPLATES[condKey] || CUSTOM_CONDITION_TEMPLATES.stemi;
+  const patientName = document.getElementById('ccPatientNameSelect')?.value || 'Arjun Nair';
+  const age = Number(document.getElementById('ccAgeRange')?.value || 58);
+  const sex = document.getElementById('ccSex')?.value || 'male';
+  const urgencyTier = document.getElementById('ccUrgency')?.value || tpl.urgency;
+  const onsetKey = document.getElementById('ccOnsetSelect')?.value || tpl.onset;
+  const sevKey = document.getElementById('ccSeveritySelect')?.value || tpl.severity;
+  const ecgProfile = document.getElementById('ccEcgProfile')?.value || tpl.ecgProfile;
+
+  const bpSys = Number(document.getElementById('ccBpSysRange')?.value || 128);
+  let bpDia = Number(document.getElementById('ccBpDiaRange')?.value || 78);
+  if (bpDia >= bpSys - 10) bpDia = Math.max(30, bpSys - 15);
+  const hrNum = Number(document.getElementById('ccHrRange')?.value || 84);
+  const rrNum = Number(document.getElementById('ccRrRange')?.value || 16);
+  const tempNum = Number(document.getElementById('ccTempRange')?.value || 36.8);
+  const spo2Num = Number(document.getElementById('ccSpo2Range')?.value || 98);
+
+  const selectedRisks = [...document.querySelectorAll('#ccRiskChips .risk-chip.active')]
+    .map(b => b.dataset.risk)
+    .filter(Boolean);
+  const pastHistory = selectedRisks.length
+    ? `History notable for: ${selectedRisks.join(', ')}.`
+    : 'No major chronic medical conditions or regular medications reported.';
+
   return {
     id: 'cc-' + Date.now().toString(36),
     title: `${patientName} · Custom Case`,
+    conditionLabel: tpl.label,
     patientName,
     age,
     sex,
     urgencyTier,
-    diagnosis,
-    opening,
-    symptoms,
-    onset: document.getElementById('ccOnset')?.value.trim() || '',
-    negatives: document.getElementById('ccNegatives')?.value.trim() || '',
-    pastHistory: document.getElementById('ccPastHistory')?.value.trim() || '',
-    bp: document.getElementById('ccBp')?.value.trim() || '128/78 mmHg',
-    hr: document.getElementById('ccHr')?.value.trim() || '84 bpm',
-    rr: document.getElementById('ccRr')?.value.trim() || '16/min',
-    temp: document.getElementById('ccTemp')?.value.trim() || '36.8 °C',
-    spo2: document.getElementById('ccSpo2')?.value.trim() || '98% room air',
-    exam: document.getElementById('ccExam')?.value.trim() || '',
-    ecgProfile: document.getElementById('ccEcgProfile')?.value || 'normal',
-    ecg: document.getElementById('ccEcg')?.value.trim() || '',
-    differentials: document.getElementById('ccDifferentials')?.value.trim() || ''
+    diagnosis: tpl.diagnosis,
+    diagnosisAliases: tpl.aliases,
+    opening: tpl.opening,
+    symptoms: `${tpl.symptoms} Severity: ${CUSTOM_SEVERITY_TEXT[sevKey] || CUSTOM_SEVERITY_TEXT.moderate}`,
+    onset: CUSTOM_ONSET_TEXT[onsetKey] || CUSTOM_ONSET_TEXT.acute_hours,
+    negatives: tpl.negatives,
+    pastHistory,
+    bpSys,
+    bpDia,
+    hrNum,
+    rrNum,
+    tempNum,
+    spo2Num,
+    bp: `${bpSys}/${bpDia} mmHg`,
+    hr: `${hrNum} bpm`,
+    rr: `${rrNum}/min`,
+    temp: `${tempNum.toFixed(1)} °C`,
+    spo2: `${spo2Num}% room air`,
+    exam: tpl.exam,
+    ecgProfile,
+    ecg: tpl.ecg || '',
+    troponin: tpl.troponin || '',
+    echo: tpl.echo || '',
+    differentials: tpl.differentials
   };
 }
 
@@ -2039,7 +2606,8 @@ function renderSavedCustomCases() {
     const title = document.createElement('strong');
     title.textContent = `${item.patientName}, ${item.age}y`;
     const sub = document.createElement('span');
-    sub.textContent = item.urgencyTier === 'emergent' ? 'Urgent / Emergency' : 'Stable / Outpatient';
+    const acuityText = item.urgencyTier === 'emergent' ? 'Urgent / Emergency' : 'Stable / Outpatient';
+    sub.textContent = `${acuityText} · ${item.bp || 'Custom vitals'}`;
     meta.append(title, sub);
 
     const actions = document.createElement('div');
@@ -2096,4 +2664,102 @@ async function startCustomCaseSession(customCase) {
   } finally {
     updateCaseReadiness();
   }
+}
+
+
+// ============================================================================
+// DARK MODE THEME ENGINE (ANIMATED TOP-LEFT CORNER CIRCULAR REVEAL)
+// ============================================================================
+function getActiveTheme() {
+  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+}
+
+function applyTheme(theme) {
+  const isDark = theme === 'dark';
+  if (isDark) {
+    document.documentElement.dataset.theme = 'dark';
+  } else {
+    delete document.documentElement.dataset.theme;
+  }
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
+  } catch {}
+  syncThemeToggleUi();
+}
+
+function syncThemeToggleUi() {
+  const isDark = getActiveTheme() === 'dark';
+  if (themeToggleBtn) {
+    themeToggleBtn.setAttribute('aria-checked', String(isDark));
+    themeToggleBtn.title = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+    themeToggleBtn.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+  }
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', isDark ? '#0b1017' : '#162b49');
+  }
+}
+
+function initTheme() {
+  let saved = 'light';
+  try {
+    saved = localStorage.getItem(THEME_STORAGE_KEY) === 'dark' ? 'dark' : 'light';
+  } catch {}
+  applyTheme(saved);
+}
+
+function toggleThemeWithCornerAnimation() {
+  if (isThemeAnimating) return;
+  const nextTheme = getActiveTheme() === 'dark' ? 'light' : 'dark';
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (reduceMotion) {
+    applyTheme(nextTheme);
+    return;
+  }
+
+  // Native smooth top-left corner (0, 0) circular sweep via View Transitions API
+  if (typeof document.startViewTransition === 'function') {
+    isThemeAnimating = true;
+    const transition = document.startViewTransition(() => {
+      applyTheme(nextTheme);
+    });
+    transition.ready.then(() => {
+      const endRadius = Math.hypot(window.innerWidth, window.innerHeight);
+      document.documentElement.animate(
+        {
+          clipPath: [
+            'circle(0px at 0px 0px)',
+            `circle(${endRadius}px at 0px 0px)`
+          ]
+        },
+        {
+          duration: 580,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          pseudoElement: '::view-transition-new(root)'
+        }
+      );
+    }).catch(() => {});
+    transition.finished.finally(() => {
+      isThemeAnimating = false;
+    });
+    return;
+  }
+
+  // Fallback top-left corner circular ripple for browsers without View Transitions
+  isThemeAnimating = true;
+  const ripple = document.createElement('div');
+  ripple.className = 'theme-corner-ripple';
+  ripple.style.backgroundColor = nextTheme === 'dark' ? '#0b1017' : '#f7f5f0';
+  document.body.appendChild(ripple);
+  void ripple.offsetWidth;
+  ripple.classList.add('expand');
+  setTimeout(() => {
+    applyTheme(nextTheme);
+    ripple.classList.add('fade');
+    setTimeout(() => {
+      ripple.remove();
+      isThemeAnimating = false;
+    }, 240);
+  }, 320);
 }

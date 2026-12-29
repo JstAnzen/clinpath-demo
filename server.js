@@ -303,16 +303,39 @@ function computeAdvancedLiveVitals(session) {
     return { vitals: next, status, changedKeys };
 }
 
+function clampNumber(val, min, max, fallback, decimals = 0) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    const clamped = Math.min(max, Math.max(min, n));
+    return decimals > 0 ? Number(clamped.toFixed(decimals)) : Math.round(clamped);
+}
+
+function parseFirstNumber(raw, fallback) {
+    if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+    const m = String(raw || '').match(/-?\d+(?:\.\d+)?/);
+    return m ? Number(m[0]) : fallback;
+}
+
 function buildCustomCaseData(raw = {}) {
     const clean = (v, max = 320, fallback = '') => {
         const s = typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '';
         return s || fallback;
     };
     const name = clean(raw.patientName, 60, 'Custom Patient');
-    const age = clean(String(raw.age || ''), 10, '55');
-    const sex = clean(raw.sex, 20, 'adult');
+    const ageNum = clampNumber(parseFirstNumber(raw.age, 55), 1, 105, 55);
+    const sex = ['male', 'female', 'adult'].includes(String(raw.sex || '').toLowerCase())
+        ? String(raw.sex).toLowerCase()
+        : 'adult';
     const diagnosis = clean(raw.diagnosis, 120);
-    if (!diagnosis) throw new Error('A hidden diagnosis is required to start a custom case.');
+    if (!diagnosis || looksLikeKeyboardSmash(diagnosis)) {
+        throw new Error('Select a valid cardiology condition to start a custom case.');
+    }
+
+    const aliases = Array.isArray(raw.diagnosisAliases)
+        ? raw.diagnosisAliases.map(a => clean(a, 120)).filter(Boolean)
+        : [];
+    const allAliases = [...new Set([diagnosis, ...aliases])];
+
     const opening = clean(raw.opening, 260, "I haven't been feeling right lately and wanted to get checked out.");
     const symptoms = clean(raw.symptoms, 500, opening);
     const onset = clean(raw.onset, 240, 'Started recently and has been bothering me since.');
@@ -324,13 +347,11 @@ function buildCustomCaseData(raw = {}) {
     const echo = clean(raw.echo, 360, '');
     const urgencyTier = raw.urgencyTier === 'emergent' ? 'emergent' : 'stable';
     const ecgProfile = ['normal', 'stemi', 'nstemi', 'pericarditis', 'afib', 'aflutter', 'svt', 'pvc', 'vtach', 'chb', 'irbbb', 'arvc', 'nonspecific'].includes(raw.ecgProfile)
-        ? raw.ecgProfile : '';
+        ? raw.ecgProfile : 'normal';
 
-    const diffList = String(raw.differentials || '')
-        .split(/[;,\n]/)
-        .map(s => s.trim())
-        .filter(Boolean)
-        .slice(0, 5);
+    const diffList = Array.isArray(raw.differentials)
+        ? raw.differentials.map(s => clean(s, 90)).filter(Boolean).slice(0, 5)
+        : String(raw.differentials || '').split(/[;,\n]/).map(s => s.trim()).filter(Boolean).slice(0, 5);
     const ruleOuts = (diffList.length ? diffList : ['Acute coronary syndrome', 'Arrhythmia', 'Non-cardiac chest pain'])
         .map(dName => ({ name: dName, reason: 'Evaluate against the patient history, vitals, and objective findings.' }));
 
@@ -339,15 +360,26 @@ function buildCustomCaseData(raw = {}) {
     if (troponin) investigations.troponin = troponin;
     if (echo) investigations.echo = echo;
 
+    // Strict physiological vitals clamping (never allows letters or impossible values)
+    let sysBp = clampNumber(raw.bpSys != null ? raw.bpSys : parseFirstNumber(String(raw.bp || '').split('/')[0], 128), 60, 250, 128);
+    let diaBp = clampNumber(raw.bpDia != null ? raw.bpDia : parseFirstNumber(String(raw.bp || '').split('/')[1], 78), 30, 140, 78);
+    if (diaBp >= sysBp - 10) {
+        diaBp = Math.max(30, sysBp - 15);
+    }
+    const hrNum = clampNumber(raw.hrNum != null ? raw.hrNum : parseFirstNumber(raw.hr, 84), 25, 240, 84);
+    const rrNum = clampNumber(raw.rrNum != null ? raw.rrNum : parseFirstNumber(raw.rr, 16), 6, 50, 16);
+    const tempNum = clampNumber(raw.tempNum != null ? raw.tempNum : parseFirstNumber(raw.temp, 36.8), 34.0, 42.0, 36.8, 1);
+    const spo2Num = clampNumber(raw.spo2Num != null ? raw.spo2Num : parseFirstNumber(raw.spo2, 98), 65, 100, 98);
+
     const vitals = {
-        bp: clean(raw.bp, 40, '128/78 mmHg'),
-        hr: clean(raw.hr, 30, '84 bpm'),
-        rr: clean(raw.rr, 25, '16/min'),
-        temp: clean(raw.temp, 25, '36.8 °C'),
-        spo2: clean(raw.spo2, 30, '98% room air')
+        bp: `${sysBp}/${diaBp} mmHg`,
+        hr: `${hrNum} bpm`,
+        rr: `${rrNum}/min`,
+        temp: `${tempNum.toFixed(1)} °C`,
+        spo2: `${spo2Num}% room air`
     };
 
-    const patient = `${name}, ${age}-year-old ${sex}`;
+    const patient = `${name}, ${ageNum}-year-old ${sex}`;
     const caseId = `CUSTOM-${Date.now().toString(36).toUpperCase().slice(-4)}`;
     return {
         id: caseId,
@@ -355,9 +387,9 @@ function buildCustomCaseData(raw = {}) {
         difficulty: 'Custom',
         departmentTag: 'Cardiology · Custom sandbox case',
         diagnosis,
-        diagnosisAliases: [diagnosis],
+        diagnosisAliases: allAliases,
         fullName: name,
-        age,
+        age: String(ageNum),
         sex,
         title: clean(raw.title, 80, `Custom Case ${caseId}`),
         patient,
@@ -372,7 +404,7 @@ function buildCustomCaseData(raw = {}) {
             pastHistory
         },
         investigations,
-        opening: containsCaseDiagnosis(opening, diagnosis, [diagnosis])
+        opening: containsCaseDiagnosis(opening, diagnosis, allAliases)
             ? "I've been having a health concern and would like help figuring out what's going on."
             : opening,
         answerKey: `Custom case scenario: ${diagnosis}. Key history: ${symptoms}`,

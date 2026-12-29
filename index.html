@@ -15,12 +15,19 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="stylesheet" href="styles.css" />
+    <script>
+        try {
+            if (localStorage.getItem('clinpath_theme_v1') === 'dark') {
+                document.documentElement.dataset.theme = 'dark';
+            }
+        } catch {}
+    </script>
 </head>
 <body>
     <!-- TOP NAVIGATION BAR -->
     <header class="topbar">
         <div class="topbar-inner">
-            <button type="button" class="brand" id="brandHomeBtn" aria-label="ClinPath Home">
+            <div class="brand" aria-label="ClinPath — Cardiology Reasoning">
                 <span class="brand-mark" aria-hidden="true">
                     <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
                         <path d="M2.5 14.5H7.2L9.8 8.2L13.4 20.4L16.6 11.2L18.8 14.5H25.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -30,7 +37,7 @@
                     <span class="brand-title">ClinPath</span>
                     <span class="brand-subtitle">Cardiology Reasoning</span>
                 </span>
-            </button>
+            </div>
 
             <nav class="nav-tabs" aria-label="Primary navigation">
                 <button type="button" id="navPracticeBtn" class="nav-tab active">Practice</button>
@@ -45,6 +52,19 @@
                     <span id="aiStatusDot" class="status-dot"></span>
                     <span id="statusText">Checking AI...</span>
                     <span id="aiStatusCaret" class="status-caret" aria-hidden="true">▾</span>
+                </button>
+                <button type="button" id="themeToggleBtn" class="theme-toggle" role="switch" aria-checked="false" aria-label="Toggle dark mode" title="Switch to dark mode">
+                    <span class="theme-toggle-track" aria-hidden="true">
+                        <span class="theme-toggle-thumb">
+                            <svg class="theme-icon icon-sun" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="12" cy="12" r="4.5"></circle>
+                                <path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+                            </svg>
+                            <svg class="theme-icon icon-moon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path>
+                            </svg>
+                        </span>
+                    </span>
                 </button>
             </div>
         </div>
@@ -82,29 +102,29 @@
 
                     <h1 class="hero-title">Clinical reasoning, practiced one patient at a time.</h1>
                     <p class="hero-subtitle">
-                        Interview a fictional Cardiology patient, order case-specific exams and investigations, and defend your working diagnosis against a structured 0–4 OSCE rubric.
+                        Interview a fictional Cardiology patient, order focused exams, visual ECGs, and labs, and defend your working diagnosis against a structured 0–4 OSCE rubric.
                     </p>
 
-                    <!-- SUBTLE ANIMATED ECG BASELINE -->
+                    <!-- ANIMATED ECG HEARTBEAT DIVIDER -->
                     <div class="ecg-divider" aria-hidden="true">
-                        <svg viewBox="0 0 560 44" preserveAspectRatio="none" class="ecg-svg">
-                            <path class="ecg-track" d="M0 24 H178 L188 24 L194 19 L200 24 H212 L218 28 L226 5 L234 39 L242 20 L248 24 H266 L276 16 L286 24 H560"/>
-                            <path class="ecg-trace" d="M0 24 H178 L188 24 L194 19 L200 24 H212 L218 28 L226 5 L234 39 L242 20 L248 24 H266 L276 16 L286 24 H560"/>
+                        <svg viewBox="0 0 560 76" preserveAspectRatio="xMidYMid meet" class="ecg-svg">
+                            <path class="ecg-track" d="M0 44 H168 L178 44 Q188 30 198 44 H214 L222 52 L236 8 L250 70 L262 34 L270 44 H292 Q308 22 324 44 H560"/>
+                            <path class="ecg-trace" d="M0 44 H168 L178 44 Q188 30 198 44 H214 L222 52 L236 8 L250 70 L262 34 L270 44 H292 Q308 22 324 44 H560"/>
                         </svg>
                     </div>
 
                     <dl class="clinical-ledger">
                         <div class="ledger-item">
                             <dt>Focused History</dt>
-                            <dd>Up to 30 turns and 30 minutes to uncover symptom timeline, triggers, medications, and red flags.</dd>
+                            <dd>Choose Standard (30 min / 30 turns) or 5-Min Rapid (10 turns) to uncover timeline, triggers, medications, and red flags.</dd>
                         </div>
                         <div class="ledger-item">
-                            <dt>Targeted Workup</dt>
-                            <dd>Request clinical exams, ECGs, troponins, echoes, and imaging documented specifically for the active case.</dd>
+                            <dt>Smart Workup</dt>
+                            <dd>Order focused exams, visual ECG rhythm strips, labs, and imaging from a realistic cardiology menu — graded on test stewardship.</dd>
                         </div>
                         <div class="ledger-item">
                             <dt>Evidence-Cited Review</dt>
-                            <dd>Every rubric score (0–4) ties directly back to quotes from your transcript and reasoning notes.</dd>
+                            <dd>Every 0–4 rubric score links to transcript quotes, alongside a Clue Checklist, test efficiency, and escalation feedback.</dd>
                         </div>
                     </dl>
 
@@ -115,7 +135,7 @@
                 <div class="setup-sheet">
                     <div class="sheet-header">
                         <h2>Select consultation mode</h2>
-                        <p>Difficulty scales how much clinical guidance is available during the interview.</p>
+                        <p>Difficulty scales clinical guidance, triage decisions, and bedside pressure.</p>
                     </div>
 
                     <div class="mode-list" id="supportLevelList" role="radiogroup" aria-label="Support level">
@@ -127,7 +147,7 @@
                                     <span class="mode-count-pill"><span id="countBeginner">—</span> cases</span>
                                 </div>
                                 <div class="radio-tag">Guided learning</div>
-                                <div class="radio-desc">Starter history questions provided alongside the chat. Write your own follow-ups for full 4/4 credit.</div>
+                                <div class="radio-desc">Starter history questions and steady vitals so you can focus on structured history-taking and smart test ordering.</div>
                             </div>
                         </label>
 
@@ -138,8 +158,8 @@
                                     <span class="radio-title">Intermediate</span>
                                     <span class="mode-count-pill"><span id="countIntermediate">—</span> cases</span>
                                 </div>
-                                <div class="radio-tag">On-demand hints</div>
-                                <div class="radio-desc">Lead the consultation yourself; request up to 5 progressive clinical hints if you get stuck.</div>
+                                <div class="radio-tag">Triage &amp; hints</div>
+                                <div class="radio-desc">Lead the interview yourself with up to 5 optional hints, steady vitals, and Urgent Escalation when clinical findings point to an emergency.</div>
                             </div>
                         </label>
 
@@ -150,8 +170,8 @@
                                     <span class="radio-title">Advanced</span>
                                     <span class="mode-count-pill"><span id="countAdvanced">—</span> cases</span>
                                 </div>
-                                <div class="radio-tag">Independent reasoning</div>
-                                <div class="radio-desc">Unassisted clinical encounter with no starter prompts or hints. Tracks your independence index.</div>
+                                <div class="radio-tag">Live telemetry · Independent</div>
+                                <div class="radio-desc">No prompts or hints. Adds live-changing vitals on emergency cases that worsen if you stall, Urgent Escalation, and independence tracking.</div>
                             </div>
                         </label>
                     </div>
@@ -301,7 +321,7 @@
                     <section id="investigationsPanel" class="investigations-panel hidden" aria-labelledby="investigationsHeading">
                         <div class="subpane-head">
                             <h3 id="investigationsHeading">Exam &amp; Investigations</h3>
-                            <span class="subpane-tag">Case-specific orders</span>
+                            <span class="subpane-tag">Smart test ordering</span>
                         </div>
                         <form id="investigationForm">
                             <label for="investigationSelect" class="sr-only">Choose an exam or test</label>
@@ -724,34 +744,24 @@
         </div>
     </div>
 
-        <!-- CUSTOM CASE MAKER MODAL -->
+        <!-- ZERO-TYPING CUSTOM CASE BUILDER MODAL -->
     <div id="customCaseModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="customCaseModalTitle">
         <div class="ai-modal custom-case-modal">
             <div class="modal-head">
                 <div>
-                    <span class="modal-kicker">Browser Sandbox · Never alters official cases</span>
-                    <h2 id="customCaseModalTitle">Create Custom Cardiology Case</h2>
+                    <span class="modal-kicker">Browser Sandbox · Zero-Typing Builder</span>
+                    <h2 id="customCaseModalTitle">Build a Custom Cardiology Case</h2>
                 </div>
-                <button type="button" id="closeCustomCaseModalBtn" class="modal-close" aria-label="Close custom case maker">✕</button>
+                <button type="button" id="closeCustomCaseModalBtn" class="modal-close" aria-label="Close custom case builder">✕</button>
             </div>
 
             <form id="customCaseForm" class="modal-body">
-                <div class="custom-form-grid">
+                <!-- CONDITION & ACUITY -->
+                <div class="cc-section-label">1. Clinical Scenario</div>
+                <div class="custom-form-grid two-col">
                     <div class="field-group">
-                        <label for="ccPatientName">Patient Name</label>
-                        <input type="text" id="ccPatientName" placeholder="e.g., Arjun Nair" required />
-                    </div>
-                    <div class="field-group">
-                        <label for="ccAge">Age</label>
-                        <input type="number" id="ccAge" min="18" max="100" value="58" required />
-                    </div>
-                    <div class="field-group">
-                        <label for="ccSex">Sex</label>
-                        <select id="ccSex">
-                            <option value="male">Male</option>
-                            <option value="female">Female</option>
-                            <option value="adult">Unspecified</option>
-                        </select>
+                        <label for="ccConditionSelect">Hidden Target Condition</label>
+                        <select id="ccConditionSelect"></select>
                     </div>
                     <div class="field-group">
                         <label for="ccUrgency">Clinical Acuity</label>
@@ -762,76 +772,181 @@
                     </div>
                 </div>
 
-                <div class="field-group">
-                    <label for="ccDiagnosis">Hidden Diagnosis (Target Answer)</label>
-                    <input type="text" id="ccDiagnosis" placeholder="e.g., Acute Inferior STEMI" required />
-                </div>
-
-                <div class="field-group">
-                    <label for="ccOpening">Opening Statement (What the patient says first)</label>
-                    <input type="text" id="ccOpening" placeholder="e.g., I've been having heavy chest tightness for the past hour." required />
-                </div>
-
-                <div class="field-group">
-                    <label for="ccSymptoms">Core Symptoms &amp; Triggers</label>
-                    <textarea id="ccSymptoms" rows="2" placeholder="Describe character, radiation, severity, and associated symptoms..." required></textarea>
-                </div>
-
                 <div class="custom-form-grid two-col">
                     <div class="field-group">
-                        <label for="ccOnset">Onset &amp; Timeline</label>
-                        <input type="text" id="ccOnset" placeholder="e.g., Started 45 minutes ago while resting" />
+                        <label for="ccOnsetSelect">Symptom Onset &amp; Timeline</label>
+                        <select id="ccOnsetSelect">
+                            <option value="acute_minutes">Sudden onset (30–60 minutes ago at rest)</option>
+                            <option value="acute_hours">Started several hours ago and worsening</option>
+                            <option value="subacute_days">Progressive over the past 3–5 days</option>
+                            <option value="chronic_weeks">Intermittent with exertion over several weeks</option>
+                            <option value="paroxysmal">Sudden recurring episodes that start and stop abruptly</option>
+                        </select>
                     </div>
                     <div class="field-group">
-                        <label for="ccNegatives">Pertinent Negatives</label>
-                        <input type="text" id="ccNegatives" placeholder="e.g., No fever, no positional change" />
-                    </div>
-                </div>
-
-                <div class="field-group">
-                    <label for="ccPastHistory">Past Medical History &amp; Medications</label>
-                    <input type="text" id="ccPastHistory" placeholder="e.g., Hypertension and diabetes; takes amlodipine and metformin" />
-                </div>
-
-                <div class="custom-vitals-grid">
-                    <div class="field-group"><label for="ccBp">BP</label><input type="text" id="ccBp" value="138/84 mmHg" /></div>
-                    <div class="field-group"><label for="ccHr">HR</label><input type="text" id="ccHr" value="92 bpm" /></div>
-                    <div class="field-group"><label for="ccRr">RR</label><input type="text" id="ccRr" value="18/min" /></div>
-                    <div class="field-group"><label for="ccTemp">Temp</label><input type="text" id="ccTemp" value="36.8 °C" /></div>
-                    <div class="field-group"><label for="ccSpo2">SpO₂</label><input type="text" id="ccSpo2" value="97% room air" /></div>
-                </div>
-
-                <div class="custom-form-grid two-col">
-                    <div class="field-group">
-                        <label for="ccExam">Clinical Exam Finding</label>
-                        <input type="text" id="ccExam" placeholder="e.g., Mild diaphoresis; lungs clear, regular S1/S2" />
-                    </div>
-                    <div class="field-group">
-                        <label for="ccEcgProfile">Visual ECG Rhythm Pattern</label>
-                        <select id="ccEcgProfile">
-                            <option value="normal">Normal Sinus Rhythm</option>
-                            <option value="stemi">ST Elevation (STEMI)</option>
-                            <option value="nstemi">ST Depression / T-Wave Inversion</option>
-                            <option value="pericarditis">Diffuse Concave ST Elevation / PR Depression</option>
-                            <option value="afib">Atrial Fibrillation (Irregularly Irregular)</option>
-                            <option value="aflutter">Atrial Flutter (Sawtooth)</option>
-                            <option value="svt">SVT (Fast Narrow Regular)</option>
-                            <option value="pvc">PVCs (Premature Wide Beats)</option>
-                            <option value="vtach">Ventricular Tachycardia (Wide Fast)</option>
-                            <option value="chb">Complete Heart Block (Slow AV Dissociation)</option>
+                        <label for="ccSeveritySelect">Symptom Intensity</label>
+                        <select id="ccSeveritySelect">
+                            <option value="mild">Mild / uncomfortable</option>
+                            <option value="moderate">Moderate / limiting daily activity</option>
+                            <option value="severe">Severe / distressing</option>
                         </select>
                     </div>
                 </div>
 
+                <!-- PATIENT PROFILE -->
+                <div class="cc-section-label">2. Patient Profile</div>
                 <div class="custom-form-grid two-col">
                     <div class="field-group">
-                        <label for="ccEcg">ECG Text Report (optional)</label>
-                        <input type="text" id="ccEcg" placeholder="e.g., ST elevation in leads II, III, aVF" />
+                        <label for="ccPatientNameSelect">Patient Name</label>
+                        <div class="scan-row">
+                            <select id="ccPatientNameSelect"></select>
+                            <button type="button" id="shuffleCustomNameBtn" class="btn-outline btn-sm">Shuffle</button>
+                        </div>
                     </div>
                     <div class="field-group">
-                        <label for="ccDifferentials">Competing Differentials (comma-separated)</label>
-                        <input type="text" id="ccDifferentials" placeholder="e.g., NSTEMI, Acute Pericarditis, Aortic Dissection" />
+                        <label for="ccSex">Sex</label>
+                        <select id="ccSex">
+                            <option value="male">Male</option>
+                            <option value="female">Female</option>
+                            <option value="adult">Unspecified</option>
+                        </select>
                     </div>
+                </div>
+
+                <div class="vital-slider-card age-slider-card">
+                    <div class="vital-slider-head">
+                        <span class="vital-slider-title">Patient Age</span>
+                        <div class="vital-slider-controls">
+                            <button type="button" class="stepper-btn" data-target="ccAgeRange" data-delta="-1" aria-label="Decrease age">−</button>
+                            <strong id="ccAgeVal" class="vital-slider-readout">58 yrs</strong>
+                            <button type="button" class="stepper-btn" data-target="ccAgeRange" data-delta="1" aria-label="Increase age">+</button>
+                        </div>
+                    </div>
+                    <input type="range" id="ccAgeRange" class="vital-range" min="1" max="105" step="1" value="58" />
+                </div>
+
+                <!-- RISK FACTORS -->
+                <div class="field-group">
+                    <label>Background &amp; Risk Factors <span class="field-helper">(tap to select)</span></label>
+                    <div id="ccRiskChips" class="risk-chip-grid" role="group" aria-label="Risk factors">
+                        <button type="button" class="risk-chip active" data-risk="Hypertension">Hypertension</button>
+                        <button type="button" class="risk-chip" data-risk="Type 2 diabetes">Diabetes</button>
+                        <button type="button" class="risk-chip" data-risk="History of smoking">Smoker</button>
+                        <button type="button" class="risk-chip" data-risk="High cholesterol">High Cholesterol</button>
+                        <button type="button" class="risk-chip" data-risk="Prior coronary artery disease">Prior Heart Disease</button>
+                        <button type="button" class="risk-chip" data-risk="Recent viral respiratory illness">Recent Viral Illness</button>
+                        <button type="button" class="risk-chip" data-risk="Recently missed regular medications">Missed Medications</button>
+                        <button type="button" class="risk-chip" data-risk="Family history of premature heart disease">Family History</button>
+                    </div>
+                </div>
+
+                <!-- VITALS PRESETS & SLIDERS -->
+                <div class="cc-section-label">3. Bedside Vitals (Presets or Sliders)</div>
+                <div id="ccVitalsPresets" class="preset-row">
+                    <span class="field-helper">Quick presets:</span>
+                    <button type="button" class="preset-chip" data-vpreset="normal">Normal</button>
+                    <button type="button" class="preset-chip" data-vpreset="tachy">Tachycardic</button>
+                    <button type="button" class="preset-chip" data-vpreset="shock">Shock / Low BP</button>
+                    <button type="button" class="preset-chip" data-vpreset="htn">Hypertensive Crisis</button>
+                    <button type="button" class="preset-chip" data-vpreset="brady">Bradycardic</button>
+                </div>
+
+                <div class="vital-sliders-grid">
+                    <div class="vital-slider-card">
+                        <div class="vital-slider-head">
+                            <span class="vital-slider-title">Systolic BP</span>
+                            <span id="ccBpTag" class="vital-status-tag">Normal</span>
+                        </div>
+                        <div class="vital-slider-controls">
+                            <button type="button" class="stepper-btn" data-target="ccBpSysRange" data-delta="-2" aria-label="Decrease systolic BP">−</button>
+                            <strong id="ccBpSysVal" class="vital-slider-readout">128 mmHg</strong>
+                            <button type="button" class="stepper-btn" data-target="ccBpSysRange" data-delta="2" aria-label="Increase systolic BP">+</button>
+                        </div>
+                        <input type="range" id="ccBpSysRange" class="vital-range" min="60" max="250" step="1" value="128" />
+                    </div>
+
+                    <div class="vital-slider-card">
+                        <div class="vital-slider-head">
+                            <span class="vital-slider-title">Diastolic BP</span>
+                            <span class="vital-status-tag muted">Auto &lt; Sys</span>
+                        </div>
+                        <div class="vital-slider-controls">
+                            <button type="button" class="stepper-btn" data-target="ccBpDiaRange" data-delta="-2" aria-label="Decrease diastolic BP">−</button>
+                            <strong id="ccBpDiaVal" class="vital-slider-readout">78 mmHg</strong>
+                            <button type="button" class="stepper-btn" data-target="ccBpDiaRange" data-delta="2" aria-label="Increase diastolic BP">+</button>
+                        </div>
+                        <input type="range" id="ccBpDiaRange" class="vital-range" min="30" max="140" step="1" value="78" />
+                    </div>
+
+                    <div class="vital-slider-card">
+                        <div class="vital-slider-head">
+                            <span class="vital-slider-title">Heart Rate</span>
+                            <span id="ccHrTag" class="vital-status-tag">Normal</span>
+                        </div>
+                        <div class="vital-slider-controls">
+                            <button type="button" class="stepper-btn" data-target="ccHrRange" data-delta="-2" aria-label="Decrease heart rate">−</button>
+                            <strong id="ccHrVal" class="vital-slider-readout">84 bpm</strong>
+                            <button type="button" class="stepper-btn" data-target="ccHrRange" data-delta="2" aria-label="Increase heart rate">+</button>
+                        </div>
+                        <input type="range" id="ccHrRange" class="vital-range" min="25" max="240" step="1" value="84" />
+                    </div>
+
+                    <div class="vital-slider-card">
+                        <div class="vital-slider-head">
+                            <span class="vital-slider-title">Resp Rate</span>
+                            <span id="ccRrTag" class="vital-status-tag">Normal</span>
+                        </div>
+                        <div class="vital-slider-controls">
+                            <button type="button" class="stepper-btn" data-target="ccRrRange" data-delta="-1" aria-label="Decrease respiratory rate">−</button>
+                            <strong id="ccRrVal" class="vital-slider-readout">16 /min</strong>
+                            <button type="button" class="stepper-btn" data-target="ccRrRange" data-delta="1" aria-label="Increase respiratory rate">+</button>
+                        </div>
+                        <input type="range" id="ccRrRange" class="vital-range" min="6" max="50" step="1" value="16" />
+                    </div>
+
+                    <div class="vital-slider-card">
+                        <div class="vital-slider-head">
+                            <span class="vital-slider-title">Temperature</span>
+                            <span id="ccTempTag" class="vital-status-tag">Normal</span>
+                        </div>
+                        <div class="vital-slider-controls">
+                            <button type="button" class="stepper-btn" data-target="ccTempRange" data-delta="-0.1" aria-label="Decrease temperature">−</button>
+                            <strong id="ccTempVal" class="vital-slider-readout">36.8 °C</strong>
+                            <button type="button" class="stepper-btn" data-target="ccTempRange" data-delta="0.1" aria-label="Increase temperature">+</button>
+                        </div>
+                        <input type="range" id="ccTempRange" class="vital-range" min="34.0" max="42.0" step="0.1" value="36.8" />
+                    </div>
+
+                    <div class="vital-slider-card">
+                        <div class="vital-slider-head">
+                            <span class="vital-slider-title">Oxygen (SpO₂)</span>
+                            <span id="ccSpo2Tag" class="vital-status-tag">Normal</span>
+                        </div>
+                        <div class="vital-slider-controls">
+                            <button type="button" class="stepper-btn" data-target="ccSpo2Range" data-delta="-1" aria-label="Decrease oxygen saturation">−</button>
+                            <strong id="ccSpo2Val" class="vital-slider-readout">98%</strong>
+                            <button type="button" class="stepper-btn" data-target="ccSpo2Range" data-delta="1" aria-label="Increase oxygen saturation">+</button>
+                        </div>
+                        <input type="range" id="ccSpo2Range" class="vital-range" min="65" max="100" step="1" value="98" />
+                    </div>
+                </div>
+
+                <!-- ECG PATTERN -->
+                <div class="cc-section-label">4. Visual ECG Rhythm</div>
+                <div class="field-group">
+                    <label for="ccEcgProfile">ECG Rhythm Strip Pattern</label>
+                    <select id="ccEcgProfile">
+                        <option value="normal">Normal Sinus Rhythm</option>
+                        <option value="stemi">ST Elevation (STEMI)</option>
+                        <option value="nstemi">ST Depression / T-Wave Inversion</option>
+                        <option value="pericarditis">Diffuse Concave ST Elevation / PR Depression</option>
+                        <option value="afib">Atrial Fibrillation (Irregularly Irregular)</option>
+                        <option value="aflutter">Atrial Flutter (Sawtooth)</option>
+                        <option value="svt">SVT (Fast Narrow Regular)</option>
+                        <option value="pvc">PVCs (Premature Wide Beats)</option>
+                        <option value="vtach">Ventricular Tachycardia (Wide Fast)</option>
+                        <option value="chb">Complete Heart Block (Slow AV Dissociation)</option>
+                    </select>
                 </div>
 
                 <div id="customCaseFeedback" class="modal-feedback hidden" role="status"></div>
@@ -844,6 +959,29 @@
                     </div>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- STYLED IN-APP CONFIRMATION MODAL (REPLACES BROWSER ALERTS) -->
+    <div id="confirmModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+        <div class="ai-modal confirm-modal">
+            <div class="modal-head">
+                <div>
+                    <span id="confirmModalKicker" class="modal-kicker">Confirm Action</span>
+                    <h2 id="confirmModalTitle">Are you sure?</h2>
+                </div>
+                <button type="button" id="closeConfirmModalBtn" class="modal-close" aria-label="Close confirmation dialog">✕</button>
+            </div>
+            <div class="modal-body confirm-modal-body">
+                <p id="confirmModalMessage" class="prose-text"></p>
+            </div>
+            <div class="modal-footer">
+                <div></div>
+                <div class="modal-footer-right">
+                    <button type="button" id="confirmModalCancelBtn" class="btn-ghost">Cancel</button>
+                    <button type="button" id="confirmModalOkBtn" class="btn-primary">Confirm</button>
+                </div>
+            </div>
         </div>
     </div>
 
