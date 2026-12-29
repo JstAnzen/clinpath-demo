@@ -7,6 +7,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <meta name="theme-color" content="#162b49" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -30,12 +37,31 @@
                 <button type="button" id="navProgressBtn" class="nav-tab">Progress</button>
             </nav>
 
-            <button type="button" id="aiStatusPill" class="status-pill" title="Click to re-check local AI connection">
-                <span id="aiStatusDot" class="status-dot"></span>
-                <span id="statusText">Checking AI...</span>
-            </button>
+            <div class="topbar-actions">
+                <button type="button" id="installAppBtn" class="btn-install hidden" title="Install ClinPath on your device">
+                    Install App
+                </button>
+                <button type="button" id="aiStatusPill" class="status-pill" title="Switch AI engine (Cloud Gemini, Local Ollama, or Device AI)">
+                    <span id="aiStatusDot" class="status-dot"></span>
+                    <span id="statusText">Checking AI...</span>
+                    <span class="status-caret" aria-hidden="true">▾</span>
+                </button>
+            </div>
         </div>
     </header>
+
+    <div id="connectivityBanner" class="connectivity-banner hidden" role="alert" aria-live="assertive">
+        <div class="connectivity-inner">
+            <div class="connectivity-copy">
+                <span class="connectivity-dot" aria-hidden="true"></span>
+                <span id="connectivityText">Internet connection issue detected. Rely on Local AI or retry once your internet connection arrives.</span>
+            </div>
+            <div class="connectivity-actions">
+                <button type="button" id="bannerSwitchLocalBtn" class="btn-banner-local">Switch to Local AI</button>
+                <button type="button" id="bannerRetryConnBtn" class="btn-banner-retry">Retry</button>
+            </div>
+        </div>
+    </div>
 
     <main class="main-container">
         <!-- ================================================================== -->
@@ -282,11 +308,17 @@
                     </div>
 
                     <div class="field-group">
-                        <label for="differentialsInput">2. Differential Diagnoses &amp; Rule-Outs</label>
-                        <span class="field-helper">List 2–3 competing diagnoses and what makes each less likely.</span>
+                        <div class="field-label-row">
+                            <label for="differentialsInput">2. Differential Diagnoses &amp; Rule-Outs</label>
+                            <button type="button" id="logDifferentialBtn" class="btn-link-subtle" title="Save current differential list to track how your thinking evolves">
+                                + Log revision
+                            </button>
+                        </div>
+                        <span class="field-helper">List 2–3 competing diagnoses and update as new clues emerge.</span>
                         <textarea id="differentialsInput"
                                   rows="3"
                                   placeholder="e.g., Consider ACS, pericarditis, or PE and note the distinguishing clues..."></textarea>
+                        <ol id="differentialRevisionsList" class="revision-trail hidden" aria-label="Logged differential revisions"></ol>
                     </div>
 
                     <div class="field-group">
@@ -507,6 +539,115 @@
             </div>
         </section>
     </main>
+
+
+    <!-- ================================================================== -->
+    <!-- AI ENGINE SWITCHER MODAL (Clicked from Top-Right Status Corner)    -->
+    <!-- ================================================================== -->
+    <div id="aiModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="aiModalTitle">
+        <div class="ai-modal">
+            <div class="modal-head">
+                <div>
+                    <span class="modal-kicker">AI Engine Configuration</span>
+                    <h2 id="aiModalTitle">Choose Clinical AI Provider</h2>
+                </div>
+                <button type="button" id="closeAiModalBtn" class="modal-close" aria-label="Close AI settings">✕</button>
+            </div>
+
+            <div class="modal-body">
+                <div class="provider-grid" id="aiProviderList" role="radiogroup" aria-label="AI Provider">
+                    <label class="provider-option" data-provider="server_gemini">
+                        <input type="radio" name="aiProvider" value="server_gemini" />
+                        <div class="provider-option-body">
+                            <div class="provider-top">
+                                <span class="provider-name">Cloud Gemini (Hosted)</span>
+                                <span id="serverGeminiBadge" class="provider-chip">Checking</span>
+                            </div>
+                            <p class="provider-desc">Uses this site's hosted Gemini API. Zero setup — works on Android phones and any browser.</p>
+                        </div>
+                    </label>
+
+                    <label class="provider-option" data-provider="ollama">
+                        <input type="radio" name="aiProvider" value="ollama" />
+                        <div class="provider-option-body">
+                            <div class="provider-top">
+                                <span class="provider-name">Local Ollama (Any Model)</span>
+                                <span class="provider-chip">MedGemma · Llama · Qwen</span>
+                            </div>
+                            <p class="provider-desc">Connect to any model installed on Ollama — not limited to MedGemma.</p>
+                        </div>
+                    </label>
+
+                    <label class="provider-option" data-provider="openai_compat">
+                        <input type="radio" name="aiProvider" value="openai_compat" />
+                        <div class="provider-option-body">
+                            <div class="provider-top">
+                                <span class="provider-name">Device / Custom OpenAI-Compat</span>
+                                <span class="provider-chip">LM Studio · Termux · Groq</span>
+                            </div>
+                            <p class="provider-desc">Connect to LM Studio, Termux llama.cpp on Android, Jan, Groq, or OpenRouter.</p>
+                        </div>
+                    </label>
+
+                    <label class="provider-option" data-provider="custom_gemini">
+                        <input type="radio" name="aiProvider" value="custom_gemini" />
+                        <div class="provider-option-body">
+                            <div class="provider-top">
+                                <span class="provider-name">Personal Gemini API Key</span>
+                                <span class="provider-chip">Bring your own key</span>
+                            </div>
+                            <p class="provider-desc">Use your own free Google AI Studio key. Saved only in this browser, never on the server.</p>
+                        </div>
+                    </label>
+                </div>
+
+                <!-- DYNAMIC PROVIDER FIELDS -->
+                <div id="aiConfigFields" class="ai-config-fields">
+                    <div id="aiPresetsRow" class="preset-row hidden">
+                        <span class="field-helper">Quick presets:</span>
+                        <button type="button" class="preset-chip" data-preset-url="http://127.0.0.1:1234/v1" data-preset-model="">LM Studio</button>
+                        <button type="button" class="preset-chip" data-preset-url="http://127.0.0.1:8080/v1" data-preset-model="">Termux / llama.cpp</button>
+                        <button type="button" class="preset-chip" data-preset-url="https://api.groq.com/openai/v1" data-preset-model="llama-3.3-70b-versatile">Groq</button>
+                        <button type="button" class="preset-chip" data-preset-url="https://openrouter.ai/api/v1" data-preset-model="google/gemini-2.5-flash">OpenRouter</button>
+                    </div>
+
+                    <div id="aiBaseUrlGroup" class="field-group hidden">
+                        <label for="aiBaseUrlInput">Endpoint URL</label>
+                        <div class="scan-row">
+                            <input type="url" id="aiBaseUrlInput" placeholder="http://localhost:11434" />
+                            <button type="button" id="scanModelsBtn" class="btn-outline btn-sm">Scan models</button>
+                        </div>
+                    </div>
+
+                    <div id="aiApiKeyGroup" class="field-group hidden">
+                        <label for="aiApiKeyInput">API Key <span id="aiApiKeyOptional" class="field-helper"></span></label>
+                        <input type="password" id="aiApiKeyInput" placeholder="Paste API key (kept only in this browser)..." autocomplete="off" />
+                    </div>
+
+                    <div id="aiModelSelectGroup" class="field-group hidden">
+                        <label for="aiModelSelect">Detected Models</label>
+                        <select id="aiModelSelect"></select>
+                    </div>
+
+                    <div id="aiModelInputGroup" class="field-group">
+                        <label for="aiModelInput">Model ID</label>
+                        <input type="text" id="aiModelInput" placeholder="e.g., gemini-2.5-flash, medgemma:latest, llama3.2:latest" />
+                    </div>
+
+                    <p id="aiRemoteLocalHint" class="modal-hint hidden">
+                        Tip: When visiting ClinPath over a public HTTPS website, <code>localhost</code> points to the web server—not your phone/PC. Use <strong>Cloud Gemini</strong>, a personal cloud key, or a tunneled URL, or run <code>node server.js</code> locally on your device.
+                    </p>
+                </div>
+
+                <div id="aiModalFeedback" class="modal-feedback hidden" role="status"></div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" id="resetAiAutoBtn" class="btn-ghost">Use site default</button>
+                <button type="button" id="saveAiConfigBtn" class="btn-primary">Test &amp; Connect</button>
+            </div>
+        </div>
+    </div>
 
     <script src="app.js"></script>
 </body>

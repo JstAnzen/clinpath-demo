@@ -1,5 +1,6 @@
 const STORAGE_KEY = 'clinpath_ai_progress_v6';
 const PATIENT_VARIANTS_KEY = 'clinpath_last_patient_variants';
+const AI_CONFIG_KEY = 'clinpath_ai_provider_v1';
 const RUBRIC_SCALE_MAX = 4;
 const SESSION_DURATION_MS = 30 * 60 * 1000;
 const SESSION_MAX_TURNS = 30;
@@ -19,6 +20,43 @@ let interviewEnded = false;
 let sessionStartedAt = 0;
 let sessionTimerId = null;
 let allRubricExpanded = false;
+let currentTurnCount = 0;
+let differentialRevisions = [];
+let activeAiConfig = loadSavedAiConfig();
+let serverMeta = { serverGeminiConfigured: false, serverGeminiModel: 'gemini-2.5-flash', ollamaBaseUrl: 'http://localhost:11434', localModels: [] };
+let modalSelectedProvider = 'server_gemini';
+let deferredInstallPrompt = null;
+
+function loadSavedAiConfig() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(AI_CONFIG_KEY));
+    if (parsed && typeof parsed === 'object' && parsed.provider) {
+      return {
+        provider: parsed.provider,
+        model: parsed.model || '',
+        baseUrl: parsed.baseUrl || '',
+        apiKey: parsed.apiKey || ''
+      };
+    }
+  } catch {}
+  return { provider: 'auto', model: '', baseUrl: '', apiKey: '' };
+}
+
+function saveAiConfig(cfg) {
+  activeAiConfig = {
+    provider: cfg.provider || 'auto',
+    model: cfg.model || '',
+    baseUrl: cfg.baseUrl || '',
+    apiKey: cfg.apiKey || ''
+  };
+  try {
+    if (activeAiConfig.provider === 'auto') {
+      localStorage.removeItem(AI_CONFIG_KEY);
+    } else {
+      localStorage.setItem(AI_CONFIG_KEY, JSON.stringify(activeAiConfig));
+    }
+  } catch {}
+}
 
 // Views
 const setupView = document.getElementById('setupView');
@@ -70,6 +108,8 @@ const sendQuestionBtn = document.getElementById('sendQuestionBtn');
 
 const observationsInput = document.getElementById('observationsInput');
 const differentialsInput = document.getElementById('differentialsInput');
+const logDifferentialBtn = document.getElementById('logDifferentialBtn');
+const differentialRevisionsList = document.getElementById('differentialRevisionsList');
 const diagnosisInput = document.getElementById('diagnosisInput');
 const evaluationStatusMessage = document.getElementById('evaluationStatusMessage');
 const submitConsultationBtn = document.getElementById('submitConsultationBtn');
@@ -80,12 +120,82 @@ const requestInvestigationBtn = document.getElementById('requestInvestigationBtn
 const investigationStatus = document.getElementById('investigationStatus');
 const investigationResults = document.getElementById('investigationResults');
 const toggleAllRubricBtn = document.getElementById('toggleAllRubricBtn');
+const installAppBtn = document.getElementById('installAppBtn');
+
+// AI Engine Modal Elements
+const aiModalBackdrop = document.getElementById('aiModalBackdrop');
+const closeAiModalBtn = document.getElementById('closeAiModalBtn');
+const aiProviderList = document.getElementById('aiProviderList');
+const serverGeminiBadge = document.getElementById('serverGeminiBadge');
+const aiPresetsRow = document.getElementById('aiPresetsRow');
+const aiBaseUrlGroup = document.getElementById('aiBaseUrlGroup');
+const aiBaseUrlInput = document.getElementById('aiBaseUrlInput');
+const scanModelsBtn = document.getElementById('scanModelsBtn');
+const aiApiKeyGroup = document.getElementById('aiApiKeyGroup');
+const aiApiKeyInput = document.getElementById('aiApiKeyInput');
+const aiApiKeyOptional = document.getElementById('aiApiKeyOptional');
+const aiModelSelectGroup = document.getElementById('aiModelSelectGroup');
+const aiModelSelect = document.getElementById('aiModelSelect');
+const aiModelInput = document.getElementById('aiModelInput');
+const aiRemoteLocalHint = document.getElementById('aiRemoteLocalHint');
+const aiModalFeedback = document.getElementById('aiModalFeedback');
+const resetAiAutoBtn = document.getElementById('resetAiAutoBtn');
+const saveAiConfigBtn = document.getElementById('saveAiConfigBtn');
+
+// Internet Connectivity Banner
+const connectivityBanner = document.getElementById('connectivityBanner');
+const connectivityText = document.getElementById('connectivityText');
+const bannerSwitchLocalBtn = document.getElementById('bannerSwitchLocalBtn');
+const bannerRetryConnBtn = document.getElementById('bannerRetryConnBtn');
+
+const INTERNET_RETRY_MSG = 'Internet connection issue detected. Switch to Local AI in the top-right AI menu or retry once your internet connection arrives.';
+
+function showConnectivityIssue(customMessage) {
+  if (connectivityText) connectivityText.textContent = customMessage || INTERNET_RETRY_MSG;
+  if (connectivityBanner) connectivityBanner.classList.remove('hidden');
+}
+
+function clearConnectivityIssue() {
+  if (connectivityBanner) connectivityBanner.classList.add('hidden');
+}
+
+function isUsingCloudProvider() {
+  if (activeAiConfig.provider === 'server_gemini' || activeAiConfig.provider === 'custom_gemini') return true;
+  if (activeAiConfig.provider === 'auto') return Boolean(serverMeta.serverGeminiConfigured);
+  if (activeAiConfig.baseUrl) {
+    return !/localhost|127\.0\.0\.1|0\.0\.0\.0/.test(activeAiConfig.baseUrl.toLowerCase());
+  }
+  return false;
+}
+
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  if (installAppBtn) installAppBtn.classList.remove('hidden');
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  if (installAppBtn) installAppBtn.classList.add('hidden');
+});
+
+window.addEventListener('offline', () => {
+  showConnectivityIssue('Your device appears to be offline. Rely on Local AI or retry once your internet connection arrives.');
+});
+
+window.addEventListener('online', () => {
+  clearConnectivityIssue();
+  checkAiConnection();
+});
 
 window.addEventListener('DOMContentLoaded', async () => {
   localStorage.removeItem('clinpath_learning_record_v2');
   localStorage.removeItem('clinpath_ai_progress_v3');
   localStorage.removeItem('clinpath_ai_progress_v4');
   localStorage.removeItem('clinpath_ai_progress_v5');
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
   bindEvents();
   await checkAiConnection();
 });
@@ -146,35 +256,62 @@ function startSessionTimer(version) {
   sessionTimerId = setInterval(renderRemaining, 1000);
 }
 
+function renderStatusPill(status) {
+  aiOnline = Boolean(status.online);
+  if (aiOnline) {
+    aiStatusPill.classList.remove('offline');
+    aiStatusDot.classList.remove('offline');
+    const shortTag = status.provider === 'server_gemini' ? 'Cloud' : status.provider === 'custom_gemini' ? 'Gemini' : status.provider === 'openai_compat' ? 'Device AI' : 'Ollama';
+    statusText.textContent = `${shortTag} · ${status.model || 'Online'}`;
+    setNotice(setupNoticeBanner, '');
+  } else {
+    aiStatusPill.classList.add('offline');
+    aiStatusDot.classList.add('offline');
+    statusText.textContent = 'AI Offline · Switch';
+  }
+}
+
 async function checkAiConnection() {
   startConsultationBtn.disabled = true;
   try {
     const res = await fetch('/api/status');
     const data = await res.json();
+    if (navigator.onLine !== false) clearConnectivityIssue();
     availableCasesByDifficulty = data.availableCasesByDifficulty || {};
-    aiOnline = Boolean(data.online);
+    serverMeta = {
+      serverGeminiConfigured: Boolean(data.serverGeminiConfigured),
+      serverGeminiModel: data.serverGeminiModel || 'gemini-2.5-flash',
+      ollamaBaseUrl: data.ollamaBaseUrl || 'http://localhost:11434',
+      localModels: Array.isArray(data.localModels) ? data.localModels : []
+    };
     const total = data.availableCaseCount || 0;
     document.getElementById('heroCaseTotal').textContent = `${total} cases`;
     document.getElementById('countBeginner').textContent = availableCasesByDifficulty.Beginner ?? 0;
     document.getElementById('countIntermediate').textContent = availableCasesByDifficulty.Intermediate ?? 0;
     document.getElementById('countAdvanced').textContent = availableCasesByDifficulty.Advanced ?? 0;
-    updateCaseReadiness();
-    if (aiOnline) {
-      aiStatusPill.classList.remove('offline');
-      aiStatusDot.classList.remove('offline');
-      statusText.textContent = `${data.model} · Online`;
-      setNotice(setupNoticeBanner, '');
+
+    if (activeAiConfig.provider !== 'auto') {
+      const checkRes = await fetch('/api/ai/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(activeAiConfig)
+      });
+      const checkData = await checkRes.json();
+      renderStatusPill(checkData);
     } else {
-      aiStatusPill.classList.add('offline');
-      aiStatusDot.classList.add('offline');
-      statusText.textContent = 'AI Offline · Retry';
+      renderStatusPill(data);
     }
+    updateCaseReadiness();
   } catch {
     aiOnline = false;
     aiStatusPill.classList.add('offline');
     aiStatusDot.classList.add('offline');
-    statusText.textContent = 'Server Offline · Retry';
-    document.getElementById('caseReadinessMessage').textContent = 'Could not reach the local ClinPath server. Ensure node server.js is running.';
+    statusText.textContent = navigator.onLine === false ? 'No Internet' : 'Server Offline';
+    const msg = navigator.onLine === false
+      ? 'No internet connection detected. Switch to Local AI or retry once your internet connection arrives.'
+      : 'Could not reach the ClinPath server. If you have an internet issue, switch to Local AI or retry once your connection arrives.';
+    showConnectivityIssue(msg);
+    document.getElementById('caseReadinessMessage').textContent = msg;
     updateCaseReadiness();
   }
 }
@@ -187,7 +324,7 @@ function updateCaseReadiness() {
   if (!datasetCasesAvailable) {
     startBtnLabel.textContent = 'No complete cases at this level';
   } else if (!aiOnline) {
-    startBtnLabel.textContent = 'Start Ollama to Begin Practice';
+    startBtnLabel.textContent = 'Connect an AI Engine (Top Right)';
   } else {
     startBtnLabel.textContent = `Begin ${selectedSupportLevel} Case`;
   }
@@ -232,7 +369,75 @@ function bindEvents() {
   navPracticeBtn.addEventListener('click', () => showView('setup'));
   brandHomeBtn.addEventListener('click', () => showView('setup'));
   navProgressBtn.addEventListener('click', () => showView('progress'));
-  aiStatusPill.addEventListener('click', () => checkAiConnection());
+  aiStatusPill.addEventListener('click', () => openAiModal());
+  closeAiModalBtn.addEventListener('click', () => closeAiModal());
+  aiModalBackdrop.addEventListener('click', (e) => {
+    if (e.target === aiModalBackdrop) closeAiModal();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !aiModalBackdrop.classList.contains('hidden')) closeAiModal();
+  });
+
+  if (installAppBtn) {
+    installAppBtn.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installAppBtn.classList.add('hidden');
+    });
+  }
+
+  aiProviderList.querySelectorAll('.provider-option').forEach(opt => {
+    opt.addEventListener('click', () => {
+      selectModalProvider(opt.dataset.provider, true);
+    });
+  });
+
+  aiPresetsRow.querySelectorAll('.preset-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      aiBaseUrlInput.value = chip.dataset.presetUrl || '';
+      if (chip.dataset.presetModel) aiModelInput.value = chip.dataset.presetModel;
+      updateRemoteLocalHint();
+      scanAvailableModels();
+    });
+  });
+
+  aiBaseUrlInput.addEventListener('input', updateRemoteLocalHint);
+
+  aiModelSelect.addEventListener('change', () => {
+    if (aiModelSelect.value) aiModelInput.value = aiModelSelect.value;
+  });
+
+  scanModelsBtn.addEventListener('click', () => scanAvailableModels());
+
+  resetAiAutoBtn.addEventListener('click', async () => {
+    saveAiConfig({ provider: 'auto', model: '', baseUrl: '', apiKey: '' });
+    await checkAiConnection();
+    setModalFeedback('Switched back to the site default AI engine.', 'ok');
+    closeAiModal();
+  });
+
+  saveAiConfigBtn.addEventListener('click', async () => {
+    await testAndApplyAiConfig();
+  });
+
+  if (bannerSwitchLocalBtn) {
+    bannerSwitchLocalBtn.addEventListener('click', () => {
+      openAiModal('ollama');
+    });
+  }
+
+  if (bannerRetryConnBtn) {
+    bannerRetryConnBtn.addEventListener('click', async () => {
+      if (navigator.onLine === false) {
+        showConnectivityIssue('Still offline. Rely on Local AI or retry once your internet connection arrives.');
+        return;
+      }
+      clearConnectivityIssue();
+      await checkAiConnection();
+    });
+  }
   document.getElementById('backToPracticeBtn').addEventListener('click', () => showView('setup'));
   document.getElementById('continuePracticeCard').addEventListener('click', () => showView('setup'));
   backToSetupBtn.addEventListener('click', () => showView('setup'));
@@ -266,12 +471,14 @@ function bindEvents() {
         body: JSON.stringify({
           sessionId: activeSessionId,
           supportLevel: selectedSupportLevel,
-          previousVariants
+          previousVariants,
+          aiConfig: activeAiConfig
         })
       });
 
       const data = await res.json();
       if (!res.ok) {
+        if (data.errorCode === 'INTERNET_UNAVAILABLE') showConnectivityIssue(data.error);
         setNotice(setupNoticeBanner, data.error || 'Failed to start the Cardiology case.');
         await checkAiConnection();
         return;
@@ -287,7 +494,8 @@ function bindEvents() {
         }
       }
     } catch {
-      setNotice(setupNoticeBanner, 'Could not reach the local server. Ensure node server.js and Ollama are running.');
+      showConnectivityIssue(INTERNET_RETRY_MSG);
+      setNotice(setupNoticeBanner, INTERNET_RETRY_MSG);
     } finally {
       updateCaseReadiness();
     }
@@ -333,6 +541,7 @@ function bindEvents() {
     }
   });
 
+  logDifferentialBtn.addEventListener('click', logDifferentialRevision);
   submitConsultationBtn.addEventListener('click', submitAndEvaluate);
 
   investigationForm.addEventListener('submit', async (event) => {
@@ -398,6 +607,181 @@ function bindEvents() {
   });
 }
 
+
+function setModalFeedback(msg, tone) {
+  aiModalFeedback.classList.remove('hidden', 'ok', 'err');
+  if (!msg) {
+    aiModalFeedback.textContent = '';
+    aiModalFeedback.classList.add('hidden');
+    return;
+  }
+  aiModalFeedback.textContent = msg;
+  if (tone) aiModalFeedback.classList.add(tone);
+}
+
+function isRemoteHost() {
+  const host = window.location.hostname;
+  return host && host !== 'localhost' && host !== '127.0.0.1';
+}
+
+function updateRemoteLocalHint() {
+  const urlVal = (aiBaseUrlInput.value || '').toLowerCase();
+  const pointsLocal = /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(urlVal) || (modalSelectedProvider === 'ollama' && !urlVal);
+  const show = isRemoteHost() && (modalSelectedProvider === 'ollama' || modalSelectedProvider === 'openai_compat') && pointsLocal;
+  aiRemoteLocalHint.classList.toggle('hidden', !show);
+}
+
+function populateModelDropdown(models, preferred) {
+  aiModelSelect.replaceChildren();
+  if (!Array.isArray(models) || models.length === 0) {
+    aiModelSelectGroup.classList.add('hidden');
+    return;
+  }
+  const placeholder = new Option(`Select from ${models.length} detected model(s)...`, '');
+  aiModelSelect.appendChild(placeholder);
+  models.forEach(m => {
+    const opt = new Option(m, m);
+    if (m === preferred) opt.selected = true;
+    aiModelSelect.appendChild(opt);
+  });
+  aiModelSelectGroup.classList.remove('hidden');
+  if (!aiModelInput.value && models[0]) {
+    aiModelInput.value = preferred && models.includes(preferred) ? preferred : models[0];
+  }
+}
+
+function selectModalProvider(provider, autoScan) {
+  modalSelectedProvider = provider;
+  aiProviderList.querySelectorAll('.provider-option').forEach(opt => {
+    const active = opt.dataset.provider === provider;
+    opt.classList.toggle('selected', active);
+    const radio = opt.querySelector('input');
+    if (radio) radio.checked = active;
+  });
+
+  aiPresetsRow.classList.toggle('hidden', provider !== 'openai_compat');
+  aiBaseUrlGroup.classList.toggle('hidden', !['ollama', 'openai_compat'].includes(provider));
+  aiApiKeyGroup.classList.toggle('hidden', !['custom_gemini', 'openai_compat'].includes(provider));
+  aiModelSelectGroup.classList.add('hidden');
+  setModalFeedback('', '');
+
+  const sameAsSaved = activeAiConfig.provider === provider;
+  if (provider === 'server_gemini') {
+    aiModelInput.placeholder = serverMeta.serverGeminiModel || 'gemini-2.5-flash';
+    aiModelInput.value = sameAsSaved ? activeAiConfig.model : '';
+    populateModelDropdown([serverMeta.serverGeminiModel, 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'].filter((v, i, a) => v && a.indexOf(v) === i), aiModelInput.value || serverMeta.serverGeminiModel);
+  } else if (provider === 'custom_gemini') {
+    aiApiKeyOptional.textContent = '(required)';
+    aiApiKeyInput.value = sameAsSaved ? activeAiConfig.apiKey : '';
+    aiModelInput.placeholder = 'gemini-2.5-flash';
+    aiModelInput.value = sameAsSaved && activeAiConfig.model ? activeAiConfig.model : 'gemini-2.5-flash';
+    populateModelDropdown(['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'], aiModelInput.value);
+  } else if (provider === 'ollama') {
+    aiBaseUrlInput.placeholder = serverMeta.ollamaBaseUrl || 'http://localhost:11434';
+    aiBaseUrlInput.value = sameAsSaved && activeAiConfig.baseUrl ? activeAiConfig.baseUrl : serverMeta.ollamaBaseUrl;
+    aiModelInput.placeholder = 'medgemma:latest, llama3.2:latest, qwen2.5:7b...';
+    aiModelInput.value = sameAsSaved ? activeAiConfig.model : '';
+    if (serverMeta.localModels.length && aiBaseUrlInput.value === serverMeta.ollamaBaseUrl) {
+      populateModelDropdown(serverMeta.localModels, aiModelInput.value);
+    }
+    if (autoScan) scanAvailableModels();
+  } else if (provider === 'openai_compat') {
+    aiApiKeyOptional.textContent = '(optional for local servers)';
+    aiBaseUrlInput.placeholder = 'http://127.0.0.1:1234/v1';
+    aiBaseUrlInput.value = sameAsSaved && activeAiConfig.baseUrl ? activeAiConfig.baseUrl : 'http://127.0.0.1:1234/v1';
+    aiApiKeyInput.value = sameAsSaved ? activeAiConfig.apiKey : '';
+    aiModelInput.placeholder = 'Leave blank to auto-detect or enter model name';
+    aiModelInput.value = sameAsSaved ? activeAiConfig.model : '';
+    if (autoScan) scanAvailableModels();
+  }
+  updateRemoteLocalHint();
+}
+
+function openAiModal(preferredProvider) {
+  serverGeminiBadge.textContent = serverMeta.serverGeminiConfigured ? 'Ready' : 'Not configured';
+  serverGeminiBadge.classList.toggle('ready', serverMeta.serverGeminiConfigured);
+  const initialProvider = preferredProvider || (activeAiConfig.provider === 'auto'
+    ? (serverMeta.serverGeminiConfigured ? 'server_gemini' : 'ollama')
+    : activeAiConfig.provider);
+  selectModalProvider(initialProvider, Boolean(preferredProvider));
+  aiModalBackdrop.classList.remove('hidden');
+}
+
+function closeAiModal() {
+  aiModalBackdrop.classList.add('hidden');
+}
+
+function buildDraftAiConfig() {
+  return {
+    provider: modalSelectedProvider,
+    model: aiModelInput.value.trim(),
+    baseUrl: ['ollama', 'openai_compat'].includes(modalSelectedProvider) ? aiBaseUrlInput.value.trim() : '',
+    apiKey: ['custom_gemini', 'openai_compat'].includes(modalSelectedProvider) ? aiApiKeyInput.value.trim() : ''
+  };
+}
+
+async function scanAvailableModels() {
+  const draft = buildDraftAiConfig();
+  scanModelsBtn.disabled = true;
+  scanModelsBtn.textContent = 'Scanning...';
+  setModalFeedback('Checking endpoint for available models...', '');
+  try {
+    const res = await fetch('/api/ai/check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(draft)
+    });
+    const data = await res.json();
+    if (Array.isArray(data.models) && data.models.length > 0) {
+      populateModelDropdown(data.models, draft.model || data.model);
+      setModalFeedback(`Found ${data.models.length} model(s) on ${data.providerLabel}.`, 'ok');
+    } else {
+      aiModelSelectGroup.classList.add('hidden');
+      setModalFeedback(data.error || 'No models detected at that endpoint yet.', 'err');
+    }
+  } catch {
+    setModalFeedback('Could not scan endpoint models.', 'err');
+  } finally {
+    scanModelsBtn.disabled = false;
+    scanModelsBtn.textContent = 'Scan models';
+  }
+}
+
+async function testAndApplyAiConfig() {
+  const draft = buildDraftAiConfig();
+  if (navigator.onLine === false && (draft.provider === 'server_gemini' || draft.provider === 'custom_gemini')) {
+    showConnectivityIssue(INTERNET_RETRY_MSG);
+    setModalFeedback('No internet connection. Switch to Local Ollama / Device AI or retry when internet arrives.', 'err');
+    return;
+  }
+  saveAiConfigBtn.disabled = true;
+  saveAiConfigBtn.textContent = 'Testing...';
+  setModalFeedback('Testing connection to selected AI provider...', '');
+  try {
+    const res = await fetch('/api/ai/check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(draft)
+    });
+    const data = await res.json();
+    if (!data.online) {
+      setModalFeedback(data.error || 'Could not connect to that AI provider.', 'err');
+      return;
+    }
+    const finalConfig = { ...draft, model: draft.model || data.model || '' };
+    saveAiConfig(finalConfig);
+    renderStatusPill({ ...data, model: finalConfig.model || data.model });
+    updateCaseReadiness();
+    setModalFeedback(`Connected to ${data.providerLabel} (${finalConfig.model || data.model}).`, 'ok');
+    closeAiModal();
+  } catch {
+    setModalFeedback('Connection test failed. Check the server and try again.', 'err');
+  } finally {
+    saveAiConfigBtn.disabled = false;
+    saveAiConfigBtn.textContent = 'Test & Connect';
+  }
+}
+
 function launchInterviewWorkspace(data) {
   const c = data.caseData;
   encounterVersion += 1;
@@ -452,6 +836,9 @@ function launchInterviewWorkspace(data) {
   observationsInput.value = '';
   differentialsInput.value = '';
   diagnosisInput.value = '';
+  currentTurnCount = 0;
+  differentialRevisions = [];
+  renderDifferentialRevisions();
 
   appendChatBubble('patient', c.opening, 'Patient · Opening Statement');
 
@@ -558,6 +945,15 @@ async function sendQuestionToPatient(questionText, isGuided) {
   sendQuestionBtn.disabled = true;
   sendQuestionBtn.textContent = '…';
 
+  if (navigator.onLine === false && (isRemoteHost() || isUsingCloudProvider())) {
+    typingNode.remove();
+    showConnectivityIssue(INTERNET_RETRY_MSG);
+    appendChatBubble('coach', INTERNET_RETRY_MSG);
+    sendQuestionBtn.textContent = 'Ask';
+    if (!interviewEnded) sendQuestionBtn.disabled = false;
+    return;
+  }
+
   try {
     const res = await fetch('/api/patient', {
       method: 'POST',
@@ -565,23 +961,27 @@ async function sendQuestionToPatient(questionText, isGuided) {
       body: JSON.stringify({
         sessionId: activeSessionId,
         message: questionText,
-        isGuidedQuestion: isGuided
+        isGuidedQuestion: isGuided,
+        aiConfig: activeAiConfig
       })
     });
     const data = await res.json();
     typingNode.remove();
     if (version !== encounterVersion) return;
     if (!res.ok) {
-      appendChatBubble('coach', data.error || 'Error communicating with local AI.');
+      if (data.errorCode === 'INTERNET_UNAVAILABLE') showConnectivityIssue(data.error);
+      appendChatBubble('coach', data.error || INTERNET_RETRY_MSG);
       if (res.status === 408 || res.status === 409 || res.status === 429) {
         lockInterviewInputs();
       }
       return;
     }
+    clearConnectivityIssue();
 
     appendAgentStep(data.agent);
     appendChatBubble(data.replyRole || 'patient', data.reply);
     const turns = data.learnerTurnCount || 0;
+    currentTurnCount = turns;
     questionsCountBadge.textContent = `${data.validQuestionsCount || 0} valid · ${turns}/${SESSION_MAX_TURNS} turns`;
     if (data.agent?.action === 'end_interview' || turns >= SESSION_MAX_TURNS) {
       lockInterviewInputs();
@@ -589,7 +989,8 @@ async function sendQuestionToPatient(questionText, isGuided) {
   } catch {
     typingNode.remove();
     if (version === encounterVersion) {
-      appendChatBubble('coach', 'Connection error with local MedGemma.');
+      showConnectivityIssue(INTERNET_RETRY_MSG);
+      appendChatBubble('coach', INTERNET_RETRY_MSG);
     }
   } finally {
     if (version === encounterVersion) {
@@ -600,6 +1001,39 @@ async function sendQuestionToPatient(questionText, isGuided) {
       }
     }
   }
+}
+
+
+function logDifferentialRevision() {
+  const text = differentialsInput.value.trim();
+  if (text.length < 4) {
+    differentialsInput.focus();
+    return;
+  }
+  const last = differentialRevisions[differentialRevisions.length - 1];
+  if (last && last.text === text) return;
+  if (differentialRevisions.length >= 12) differentialRevisions.shift();
+  differentialRevisions.push({ turn: currentTurnCount, text });
+  renderDifferentialRevisions();
+}
+
+function renderDifferentialRevisions() {
+  differentialRevisionsList.replaceChildren();
+  if (differentialRevisions.length === 0) {
+    differentialRevisionsList.classList.add('hidden');
+    return;
+  }
+  differentialRevisionsList.classList.remove('hidden');
+  differentialRevisions.forEach((rev, idx) => {
+    const li = document.createElement('li');
+    const tag = document.createElement('span');
+    tag.className = 'revision-turn';
+    tag.textContent = `v${idx + 1} · T${rev.turn}`;
+    const body = document.createElement('span');
+    body.textContent = rev.text;
+    li.append(tag, body);
+    differentialRevisionsList.appendChild(li);
+  });
 }
 
 async function submitAndEvaluate() {
@@ -624,22 +1058,27 @@ async function submitAndEvaluate() {
         sessionId: activeSessionId,
         observations: observationsInput.value,
         differentials: differentialsInput.value,
-        diagnosis: diagnosisInput.value
+        diagnosis: diagnosisInput.value,
+        differentialRevisions,
+        aiConfig: activeAiConfig
       })
     });
     const report = await res.json();
     if (version !== encounterVersion) return;
     if (!res.ok) {
+      if (report.errorCode === 'INTERNET_UNAVAILABLE') showConnectivityIssue(report.error);
       setNotice(evaluationStatusMessage, report.error || 'Evaluation failed.');
       return;
     }
+    clearConnectivityIssue();
     stopSessionTimer();
     saveEncounterToProgress(report);
     renderConsultationReview(report);
     showView('review');
   } catch {
     if (version === encounterVersion) {
-      setNotice(evaluationStatusMessage, 'Could not receive the consultation review. Your notes are still here — try submitting again.');
+      showConnectivityIssue(INTERNET_RETRY_MSG);
+      setNotice(evaluationStatusMessage, `${INTERNET_RETRY_MSG} Your notes are safely preserved here.`);
     }
   } finally {
     if (version === encounterVersion) {

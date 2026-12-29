@@ -13,7 +13,10 @@ export default [
         module: 'readonly',
         process: 'readonly',
         require: 'readonly',
+        clearTimeout: 'readonly',
         setInterval: 'readonly',
+        setTimeout: 'readonly',
+        URL: 'readonly',
         __dirname: 'readonly'
       }
     },
@@ -32,6 +35,7 @@ export default [
         document: 'readonly',
         fetch: 'readonly',
         localStorage: 'readonly',
+        navigator: 'readonly',
         Option: 'readonly',
         setInterval: 'readonly',
         window: 'readonly'

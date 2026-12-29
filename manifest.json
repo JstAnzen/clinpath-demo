@@ -1,0 +1,29 @@
+{
+  "name": "ClinPath \u2014 Cardiology Clinical Reasoning",
+  "short_name": "ClinPath",
+  "description": "Fictional Cardiology OSCE patient simulator with multi-AI support (Cloud Gemini, Local Ollama, and Device AI).",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f7f5f0",
+  "theme_color": "#162b49",
+  "categories": [
+    "education",
+    "medical"
+  ],
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
