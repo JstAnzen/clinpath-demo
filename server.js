@@ -24,6 +24,7 @@ const zlib = require('zlib');
 })();
 
 const app = express();
+app.disable('x-powered-by');
 const PORT = process.env.PORT || 3000;
 
 const getDefaultOllamaUrl = () => (process.env.OLLAMA_BASE_URL || 'http://localhost:11434').replace(/\/+$/, '');
@@ -31,7 +32,6 @@ const getGeminiBaseUrl = () => (process.env.GEMINI_API_BASE_URL || 'https://gene
 const getServerGeminiKey = () => (process.env.GEMINI_API_KEY || '').trim();
 const getServerGeminiModel = () => (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
 const CONFIGURED_OLLAMA_MODEL = process.env.OLLAMA_MODEL;
-const OLLAMA_TIMEOUT_SCALE = Number(process.env.OLLAMA_TIMEOUT_SCALE || 5);
 const OLLAMA_NUM_GPU = process.env.OLLAMA_NUM_GPU === undefined ? undefined : Number(process.env.OLLAMA_NUM_GPU);
 const OLLAMA_LOAD_TIMEOUT_MS = 180_000;
 const OLLAMA_PROBE_TIMEOUT_MS = 30_000;
@@ -99,8 +99,6 @@ function isInternetConnectivityError(err, cfg) {
     return /fetch failed|getaddrinfo|enotfound|eai_again|enetunreach|ehostunreach|network is unreachable|socket hang up|econnrefused/.test(msg);
 }
 let ACTIVE_OLLAMA_MODEL = CONFIGURED_OLLAMA_MODEL || 'medgemma:latest';
-let OLLAMA_ONLINE = false;
-let OLLAMA_MODELS = [];
 let ollamaModelActivity;
 let ollamaWarmup;
 let ollamaRuntime;
@@ -841,16 +839,10 @@ async function checkOllamaStatus(customBaseUrl = '', requestedModel = '') {
             online = models.length > 0;
         }
         if (isDefault) {
-            OLLAMA_MODELS = models;
             ACTIVE_OLLAMA_MODEL = selectedModel;
-            OLLAMA_ONLINE = online;
         }
         return { online, model: selectedModel, models, baseUrl };
     } catch (err) {
-        if (isDefault) {
-            OLLAMA_MODELS = [];
-            OLLAMA_ONLINE = false;
-        }
         return { online: false, model: requestedModel || ACTIVE_OLLAMA_MODEL, models: [], baseUrl, error: err.message };
     }
 }
@@ -874,6 +866,25 @@ async function checkOpenAiCompatStatus(baseUrl, apiKey, requestedModel = '') {
     }
 }
 
+async function verifyGeminiApiKey(apiKey, cfg) {
+    try {
+        const res = await fetch(`${getGeminiBaseUrl()}/models?key=${encodeURIComponent(apiKey)}`, {
+            signal: AbortSignal.timeout(5000)
+        });
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            const detail = data?.error?.message || `Gemini key validation failed (HTTP ${res.status}).`;
+            return { ok: false, error: detail };
+        }
+        return { ok: true, error: '' };
+    } catch (err) {
+        if (isInternetConnectivityError(err, cfg)) {
+            return { ok: false, error: new InternetUnavailableError().message, errorCode: 'INTERNET_UNAVAILABLE' };
+        }
+        return { ok: false, error: `Could not verify Gemini API key: ${err.message}` };
+    }
+}
+
 async function resolveProviderStatus(rawConfig) {
     const cfg = normalizeAiConfig(rawConfig);
     const serverGeminiConfigured = Boolean(getServerGeminiKey());
@@ -892,16 +903,29 @@ async function resolveProviderStatus(rawConfig) {
     }
     if (cfg.provider === 'custom_gemini') {
         const model = cfg.model || getServerGeminiModel();
-        const hasKey = Boolean(cfg.apiKey);
+        if (!cfg.apiKey) {
+            return {
+                online: false,
+                provider: 'custom_gemini',
+                providerLabel: providerDisplayLabel('custom_gemini'),
+                model,
+                models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'],
+                serverGeminiConfigured,
+                serverGeminiModel: getServerGeminiModel(),
+                error: 'Enter your Google AI Studio Gemini API key.'
+            };
+        }
+        const check = await verifyGeminiApiKey(cfg.apiKey, cfg);
         return {
-            online: hasKey,
+            online: check.ok,
             provider: 'custom_gemini',
             providerLabel: providerDisplayLabel('custom_gemini'),
             model,
             models: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'],
             serverGeminiConfigured,
             serverGeminiModel: getServerGeminiModel(),
-            error: hasKey ? '' : 'Enter your Google AI Studio Gemini API key.'
+            ...(check.errorCode ? { errorCode: check.errorCode } : {}),
+            error: check.ok ? '' : check.error
         };
     }
     if (cfg.provider === 'openai_compat') {
@@ -1457,7 +1481,6 @@ async function callMedGemma(systemPrompt, userPrompt, timeoutMs = 22000, forceJs
         const data = await requestOllama(payload, remainingBudget, 'response', baseUrl);
         if (typeof data?.response !== 'string' || !data.response.trim()) throw new Error('Empty response from local Ollama model.');
         ollamaModelActivity = { key, at: Date.now() };
-        if (baseUrl === getDefaultOllamaUrl()) OLLAMA_ONLINE = true;
         return data.response.trim();
     } catch (err) {
         if (isInternetConnectivityError(err, cfg)) throw new InternetUnavailableError();
@@ -1479,6 +1502,9 @@ const RICH_CACHE_MAX_CASES = 64;
 const LEAN_CACHE_MAX_CASES = 2;
 
 function getSynthesisProfile(aiConfig) {
+    if (!aiConfig) return 'lean';
+    if (aiConfig.provider === 'server_gemini' || aiConfig.provider === 'custom_gemini') return 'rich';
+    if (aiConfig.provider === 'ollama') return 'lean';
     return isCloudAiConfig(aiConfig) ? 'rich' : 'lean';
 }
 
@@ -1560,12 +1586,16 @@ const LAYPERSON_REPLACEMENTS = [
     [/\bnkda\b/gi, 'no drug allergies that I know of']
 ];
 
-function humanizeClinicalText(raw, richMode = true) {
-    let text = String(raw || '')
+function cleanFactSentence(raw) {
+    return String(raw || '')
         .replace(/^Synthetic teaching vignette:\s*/i, '')
         .replace(/\s+/g, ' ')
         .trim()
         .replace(/[.]+$/, '');
+}
+
+function humanizeClinicalText(raw, richMode = true) {
+    let text = cleanFactSentence(raw);
     if (!text) return '';
     const limit = richMode ? LAYPERSON_REPLACEMENTS.length : 18;
     for (let i = 0; i < limit; i += 1) {
@@ -1952,7 +1982,8 @@ function buildSilentPatientReply({ session, caseData, question, revealedFacts, l
             'Right, as I said before, doctor — '
         ], q, turn, discourse.usedOpeners);
         discourse.usedOpeners.add(lead.trim().toLowerCase());
-        reply = `${lead}${restated.charAt(0).toLowerCase() + restated.slice(1)}`;
+        const restBody = /^I(?:\s|')/.test(restated) ? restated : restated.charAt(0).toLowerCase() + restated.slice(1);
+        reply = `${lead}${restBody}`;
     } else if (isSimpleGreetingText(q)) {
         const greetings = affect === 'acute_distress'
             ? [
@@ -2618,7 +2649,7 @@ app.post('/api/start-session', async (req, res) => {
         if (activeAiConfig.provider === 'ollama') {
             warmMedGemma(activeAiConfig.model, activeAiConfig.baseUrl || getDefaultOllamaUrl())
                 .catch(err => console.warn(`Ollama warmup failed: ${err.message}`));
-        } else if (isCloudAiConfig(activeAiConfig)) {
+        } else if (getSynthesisProfile(activeAiConfig) === 'rich') {
             getOrBuildCaseClauseIndex(caseData, 'rich');
         }
         sessions.set(sessionId, {
@@ -2691,7 +2722,11 @@ async function buildGibberishReply(session, c, trimmedMsg, lastAssistantMsg) {
     try {
         gibReply = await callMedGemma(gibPrompt, 'Write your confused patient reply to the doctor now:', 10000, false, 0.75, 160, session.aiConfig, Math.min(2800, getAiFastDeadlineMs()));
         gibReply = gibReply.replace(/^Patient:\s*/i, '').replace(/^"|"$/g, '').trim();
-    } catch (e) { }
+    } catch (e) {
+        if (e?.code === 'INTERNET_UNAVAILABLE' || isInternetConnectivityError(e, session.aiConfig)) {
+            throw new InternetUnavailableError();
+        }
+    }
 
     if (
         !gibReply ||
@@ -2746,7 +2781,15 @@ app.post('/api/patient', async (req, res) => {
 
     // STEP A: FAST GIBBERISH CHECK
     if (!isGuidedQuestion && looksLikeKeyboardSmash(trimmedMsg)) {
-        const gibReply = await buildGibberishReply(session, c, trimmedMsg, lastAssistantMsg);
+        let gibReply;
+        try {
+            gibReply = await buildGibberishReply(session, c, trimmedMsg, lastAssistantMsg);
+        } catch (err) {
+            if (err?.code === 'INTERNET_UNAVAILABLE') {
+                return res.status(503).json({ error: err.message, errorCode: 'INTERNET_UNAVAILABLE' });
+            }
+            throw err;
+        }
         session.history.push({ role: 'user', content: trimmedMsg });
         session.history.push({ role: 'assistant', content: gibReply });
         return res.json({
@@ -2801,7 +2844,15 @@ app.post('/api/patient', async (req, res) => {
     let topicMentioned = actionPlan.topicMentioned || trimmedMsg;
 
     if (intentCategory === 'gibberish') {
-        const gibReply = await buildGibberishReply(session, c, trimmedMsg, lastAssistantMsg);
+        let gibReply;
+        try {
+            gibReply = await buildGibberishReply(session, c, trimmedMsg, lastAssistantMsg);
+        } catch (err) {
+            if (err?.code === 'INTERNET_UNAVAILABLE') {
+                return res.status(503).json({ error: err.message, errorCode: 'INTERNET_UNAVAILABLE' });
+            }
+            throw err;
+        }
         session.history.push({ role: 'user', content: trimmedMsg });
         session.history.push({ role: 'assistant', content: gibReply });
         return res.json({
@@ -3377,7 +3428,7 @@ app.post('/api/evaluate', async (req, res) => {
     ].filter(Boolean).join(' ');
     const ragContext = retrieveClinicalRagContext(c, ragQuery, 3);
 
-    const examinerSystemPrompt = `You are a Senior Medical School OSCE Examiner powered by Google MedGemma.
+    const examinerSystemPrompt = `You are a Senior Medical School OSCE Examiner.
 Evaluate the medical student's consultation performance and generate the complete diagnostic verification report.
 
 TRUE CASE FACTS:

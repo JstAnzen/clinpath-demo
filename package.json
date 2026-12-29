@@ -1,7 +1,7 @@
 {
   "name": "clinpath-medgemma-local",
   "version": "2.0.0",
-  "description": "Offline AI Clinical Patient Simulator powered by Google MedGemma via Ollama",
+  "description": "Cardiology Clinical Reasoning OSCE Simulator with Multi-AI Support (Cloud Gemini, Local Ollama, Device AI) and Android PWA",
   "main": "server.js",
   "engines": {
     "node": ">=20"

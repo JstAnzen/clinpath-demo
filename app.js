@@ -454,6 +454,11 @@ function bindEvents() {
 
   startConsultationBtn.addEventListener('click', async () => {
     setNotice(setupNoticeBanner, '');
+    if (navigator.onLine === false && (isRemoteHost() || isUsingCloudProvider())) {
+      showConnectivityIssue(INTERNET_RETRY_MSG);
+      setNotice(setupNoticeBanner, INTERNET_RETRY_MSG);
+      return;
+    }
     startConsultationBtn.disabled = true;
     startBtnLabel.textContent = 'Preparing Cardiology case...';
 
@@ -537,7 +542,11 @@ function bindEvents() {
       requestHintBtn.textContent = left > 0 ? `Request a hint (${left} left)` : 'All 5 hints used';
       requestHintBtn.disabled = left <= 0 || interviewEnded;
     } catch {
-      if (version === encounterVersion && !interviewEnded) requestHintBtn.disabled = false;
+      if (version === encounterVersion && !interviewEnded) {
+        requestHintBtn.disabled = false;
+        showConnectivityIssue(INTERNET_RETRY_MSG);
+        appendChatBubble('coach', INTERNET_RETRY_MSG);
+      }
     }
   });
 
@@ -578,7 +587,10 @@ function bindEvents() {
       investigationSelect.selectedOptions[0].disabled = true;
       investigationSelect.selectedIndex = 0;
     } catch {
-      if (version === encounterVersion) investigationStatus.textContent = 'Could not request the result. Try again.';
+      if (version === encounterVersion) {
+        showConnectivityIssue(INTERNET_RETRY_MSG);
+        investigationStatus.textContent = 'Connection issue requesting the result. Retry once connected or switch to Local AI.';
+      }
     } finally {
       if (version === encounterVersion && !interviewEnded) {
         investigationSelect.disabled = false;
@@ -765,6 +777,7 @@ async function testAndApplyAiConfig() {
     });
     const data = await res.json();
     if (!data.online) {
+      if (data.errorCode === 'INTERNET_UNAVAILABLE') showConnectivityIssue(data.error);
       setModalFeedback(data.error || 'Could not connect to that AI provider.', 'err');
       return;
     }
@@ -1044,6 +1057,12 @@ async function submitAndEvaluate() {
       diagnosisInput.focus();
       return;
     }
+  }
+
+  if (navigator.onLine === false && (isRemoteHost() || isUsingCloudProvider())) {
+    showConnectivityIssue(INTERNET_RETRY_MSG);
+    setNotice(evaluationStatusMessage, `${INTERNET_RETRY_MSG} Your notes are safely preserved here.`);
+    return;
   }
 
   const version = encounterVersion;
