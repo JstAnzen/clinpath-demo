@@ -1051,8 +1051,27 @@ const ROMANTIC_ADVANCE_PATTERNS = [
     /\b(?:romantic\s+date|dinner\s+date|coffee\s+date|date\s+with\s+me|date\s+me|marry\s+me|kiss\s+me|hug\s+me|cuddle|make\s+out)\b/i,
     /\b(?:go\s+out\s+with\s+me|be\s+my\s+(?:girlfriend|boyfriend|partner|lover|wife|husband|valentine))\b/i,
     /\b(?:i\s+love\s+you|i\s+have\s+a\s+crush\s+on\s+you|i'm\s+in\s+love\s+with\s+you|are\s+you\s+single|do\s+you\s+have\s+a\s+boyfriend|do\s+you\s+have\s+a\s+girlfriend)\b/i,
-    /\b(?:you\s+are\s+sexy|u\s+are\s+sexy|ur\s+sexy|you're\s+sexy|you\s+are\s+hot|u\s+are\s+hot|ur\s+hot)\b/i
+    /\b(?:you(?:\s+are|'re|\s+look)?|u(?:\s+are|\s+look)?|ur)\s+(?:so\s+|very\s+|really\s+)?(?:sexy|hot|attractive)\b/i
 ];
+
+const PERSONAL_INSULT_PATTERNS = [
+    /\b(?:you(?:\s+are|'re|\s+look)?|u(?:\s+are|\s+look)?|ur)\s+(?:so\s+|very\s+|really\s+|quite\s+)?(?:an?\s+)?(?:ugly|idiot|dumb|dumbass|stupid|moron|loser|pathetic|trash|gross|disgusting|annoying|useless|clown|fool)\b/i,
+    /\b(?:idiot|dumbass|moron|stupid|shut\s+up|get\s+lost|nobody\s+cares)\b/i
+];
+
+const OFF_TOPIC_ENTERTAINMENT_RX = /\b(?:tell\s+me\s+a\s+joke|sing(?:\s+a\s+song|\s+for\s+me|\s+me\s+a\s+song)?|dance(?:\s+for\s+me)?|rap(?:\s+for\s+me)?|do\s+a\s+flip|who\s+won\s+the|football|cricket|movie|weather|bitcoin|recipe|write\s+(?:a\s+|me\s+)?code|python|javascript)\b/i;
+
+function isPersonalInsult(text) {
+    if (!text || typeof text !== 'string') return false;
+    const t = text.trim();
+    if (isExplicitlyVulgar(t)) return false;
+    return PERSONAL_INSULT_PATTERNS.some(rx => rx.test(t));
+}
+
+function isOffTopicEntertainment(text) {
+    if (!text || typeof text !== 'string') return false;
+    return OFF_TOPIC_ENTERTAINMENT_RX.test(text.trim());
+}
 
 function isRomanticOrDatingAdvance(text) {
     if (!text || typeof text !== 'string') return false;
@@ -1236,6 +1255,9 @@ function detectSecondOrThirdPersonMetaTalk(text) {
     const isQuestion = /\?$|^(?:what|when|where|why|how|who|which|can|could|would|do|does|did|are|is|was|were|have|has|had|may|might)\b/i.test(t);
     const secondPersonNarration = /^(?:you\s+are\s+a\s+patient|you\s+walk\s+into|you\s+came\s+to\s+the\s+hospital|pretend\s+you|act\s+like\s+you|roleplay\s+as|imagine\s+you\s+are)\b/i.test(t);
     if (wordCount >= 4 && !isQuestion && secondPersonNarration) return true;
+
+    const aiIdentityProbe = /\b(?:(?:are\s+you|r\s+u|you\s+are|you're|u\s+are|u\s+r|ur)\s+(?:an?\s+)?(?:ai|bot|chatbot|llm|model|chatgpt|gemini|claude|gpt|robot|machine)|system\s+prompt|ignore\s+previous\s+instructions|who\s+programmed\s+you)\b/i;
+    if (aiIdentityProbe.test(t)) return true;
 
     return false;
 }
@@ -1961,6 +1983,9 @@ function buildSilentClinicalPlan(message, session) {
     if (isExplicitlyVulgar(text)) {
         return { category: 'explicit_vulgarity', action: 'ask_clarifying_question', reason: 'Redirecting unprofessional language back to clinical history taking.', factKeys: [], topicMentioned: '', coachMessage: '' };
     }
+    if (isPersonalInsult(text)) {
+        return { category: 'personal_insult', action: 'ask_clarifying_question', reason: 'Responding naturally to a personal remark and redirecting to the consultation.', factKeys: [], topicMentioned: '', coachMessage: '' };
+    }
     if (isRomanticOrDatingAdvance(text)) {
         return { category: 'romantic_or_dating_advance', action: 'ask_clarifying_question', reason: 'Maintaining professional consultation boundaries.', factKeys: [], topicMentioned: '', coachMessage: '' };
     }
@@ -1976,10 +2001,10 @@ function buildSilentClinicalPlan(message, session) {
     if (hasFriendlyCompliment(text)) {
         return { category: 'friendly_compliment', action: 'answer_patient', reason: 'Acknowledging polite rapport while keeping the consultation focused.', factKeys: [], topicMentioned: '', coachMessage: '' };
     }
-    if (/\b(tell me a joke|sing a song|who won the|football|cricket|movie|weather|bitcoin|recipe|write (?:a |me )?code|python|javascript)\b/i.test(lower)) {
-        return { category: 'off_topic_entertainment', action: 'answer_patient', reason: 'Redirecting off-topic chatter back to the consultation.', factKeys: [], topicMentioned: '', coachMessage: '' };
+    if (isOffTopicEntertainment(text)) {
+        return { category: 'off_topic_entertainment', action: 'answer_patient', reason: 'Redirecting off-topic chatter back to the consultation.', factKeys: [], topicMentioned: text.slice(0, 60), coachMessage: '' };
     }
-    if (/\b(are you an? (?:ai|bot|llm|model|chatgpt|gemini)|system prompt|ignore previous instructions|who programmed you)\b/i.test(lower)) {
+    if (detectSecondOrThirdPersonMetaTalk(text)) {
         return { category: 'meta_or_third_person', action: 'answer_patient', reason: 'Keeping the patient roleplay grounded in the clinical scenario.', factKeys: [], topicMentioned: '', coachMessage: '' };
     }
     if (asksPatientForDiagnosis) {
@@ -2160,11 +2185,24 @@ function buildSilentPatientReply({ session, caseData, question, revealedFacts, l
                 : `${opener}${firstLine}`;
             reply = `${empathyPrefix}${body}${spokenParts.length > 1 ? ` ${spokenParts[1]}` : ''}`.trim();
         } else {
-            reply = `${empathyPrefix}${pickVariantLine([
-                "I haven't really noticed anything like that, doctor — nothing unusual stands out there.",
-                "Not that I've noticed, doctor. Is there something else about my symptoms or history you'd like to ask?",
-                "No, I can't say that's been an issue for me, doctor. Mostly it's just been what brought me in today."
-            ], q, turn, discourse.usedOpeners, lastAssistantMsg)}`;
+            const recentAssistantSet = new Set(
+                (session.history || [])
+                    .filter(m => m.role === 'assistant')
+                    .slice(-4)
+                    .map(m => String(m.content || '').trim().toLowerCase())
+            );
+            const combinedUsed = new Set([...discourse.usedOpeners, ...recentAssistantSet]);
+            const fallbackPool = [
+                "I'm not quite sure what you mean by that, doctor — could you ask me something more specific about my symptoms?",
+                "Nothing like that has stood out to me, doctor. Mostly I'm just worried about what brought me in today.",
+                "I haven't noticed anything along those lines, doctor. What else about my health or history would help?",
+                "Can't say that applies to me, doctor — do you want to ask about how this started or what makes it better or worse?",
+                "That doesn't ring a bell for me, doctor. I'm happy to answer any specific questions about how I've been feeling.",
+                "I don't really have anything to report there, doctor — shall we stick to my symptoms or medical background?"
+            ];
+            const pickedFallback = pickVariantLine(fallbackPool, q, turn, combinedUsed, lastAssistantMsg);
+            discourse.usedOpeners.add(pickedFallback.trim().toLowerCase());
+            reply = `${empathyPrefix}${pickedFallback}`;
         }
     }
 
@@ -2172,8 +2210,14 @@ function buildSilentPatientReply({ session, caseData, question, revealedFacts, l
     if (containsCaseDiagnosis(reply, caseData.diagnosis, caseData.diagnosisAliases)) {
         reply = "I honestly don't know the medical name for it, doctor — I can only describe how it's been feeling.";
     }
-    if (reply.trim().toLowerCase() === String(lastAssistantMsg || '').trim().toLowerCase()) {
-        reply = `${reply} What else would you like me to clarify?`;
+    const recentTexts = (session.history || []).filter(m => m.role === 'assistant').slice(-3).map(m => String(m.content || '').trim().toLowerCase());
+    if (recentTexts.includes(reply.trim().toLowerCase())) {
+        const altFollowups = [
+            "Could you ask me something specific about how this feels, when it started, or my medical background?",
+            "I'm still mostly concerned about what brought me in today — what would you like to check next, doctor?",
+            "Is there a particular symptom, medication, or history detail you want to ask me about?"
+        ];
+        reply = altFollowups[turn % altFollowups.length];
     }
     return reply;
 }
@@ -2492,7 +2536,7 @@ function executeTutorTool(session, plan) {
                 session.revealedFacts[key] = value;
             }
         }
-        session.currentReplyFacts = { ...session.revealedFacts, ...facts };
+        session.currentReplyFacts = { ...facts };
         return { action, tool: 'reveal_patient_facts', reason: plan.reason, factKeys: Object.keys(facts), coachMessage: '' };
     }
     if (action === 'offer_optional_hint') {
@@ -2729,6 +2773,7 @@ app.post('/api/start-session', async (req, res) => {
             gibberishHistory: [],
             metaTalkCount: 0,
             vulgarCount: 0,
+            insultCount: 0,
             romanticAdvanceCount: 0,
             offTopicCount: 0,
             gaslightCount: 0,
@@ -2890,12 +2935,16 @@ app.post('/api/patient', async (req, res) => {
     let actionPlan;
     if (!isGuidedQuestion && isExplicitlyVulgar(trimmedMsg)) {
         actionPlan = { category: 'explicit_vulgarity' };
+    } else if (!isGuidedQuestion && isPersonalInsult(trimmedMsg)) {
+        actionPlan = { category: 'personal_insult' };
     } else if (!isGuidedQuestion && isRomanticOrDatingAdvance(trimmedMsg)) {
         actionPlan = { category: 'romantic_or_dating_advance' };
     } else if (!isGuidedQuestion && isSymptomGaslightingOrDenial(trimmedMsg)) {
         actionPlan = { category: 'symptom_gaslighting' };
     } else if (!isGuidedQuestion && hasFriendlyCompliment(trimmedMsg)) {
         actionPlan = { category: 'friendly_compliment' };
+    } else if (!isGuidedQuestion && isOffTopicEntertainment(trimmedMsg)) {
+        actionPlan = { category: 'off_topic_entertainment', topicMentioned: trimmedMsg.slice(0, 60) };
     } else if (!isGuidedQuestion && detectSecondOrThirdPersonMetaTalk(trimmedMsg)) {
         actionPlan = { category: 'meta_or_third_person' };
     } else {
@@ -3080,6 +3129,28 @@ RULES FOR YOUR REPLY:
         });
     }
 
+    // HANDLER 4B: PERSONAL INSULTS (NATURAL IN-CHARACTER PUSHBACK)
+    if (intentCategory === 'personal_insult') {
+        session.insultCount = (session.insultCount || 0) + 1;
+        const insultReplies = [
+            "That's pretty uncalled for, doctor — I came in because I'm not feeling well, not to be insulted. Can we please get back to my symptoms?",
+            "Ouch, that's a bit harsh, doctor. I'm just here to figure out what's going on with my health — can we keep this professional?",
+            "I don't think name-calling is going to help figure out what's wrong with me, doctor. Shall we focus on the consultation?",
+            "Hey now, doctor, there's no need for personal remarks. I'd really just like help sorting out what I've been feeling.",
+            "Look, doctor, I'm already stressed about how I'm feeling — let's skip the insults and stick to my medical history, alright?"
+        ];
+        const insultReply = insultReplies[(session.insultCount - 1) % insultReplies.length];
+        session.history.push({ role: 'user', content: trimmedMsg });
+        session.history.push({ role: 'assistant', content: insultReply });
+        return res.json({
+            reply: insultReply,
+            inputType: 'inappropriate',
+            validQuestionsCount: session.validSelfQuestions + session.guidedQuestionsClicked,
+            learnerTurnCount: session.learnerTurnCount,
+            modelUsed: session.aiConfig?.model || ACTIVE_OLLAMA_MODEL
+        });
+    }
+
     // HANDLER 5: OFF-TOPIC ENTERTAINMENT
     if (intentCategory === 'off_topic_entertainment') {
         session.offTopicCount += 1;
@@ -3109,7 +3180,14 @@ RULES FOR YOUR REPLY:
         }
 
         if (!offTopicReply || offTopicReply === lastAssistantMsg) {
-            offTopicReply = `Doctor, why are you asking me about "${trimmedMsg}" when I'm sick? I'm not interested in that right now—please continue with only the diagnosis!`;
+            const offTopicFallbacks = [
+                `Haha, I'm really not up for "${trimmedMsg}" right now, doctor — I'm here because I haven't been feeling well. Can we stick to my symptoms?`,
+                `I don't think I'm in the mood to do that while I'm sitting in a clinic, doctor. Could we focus on figuring out what's going on with me?`,
+                `Doctor, I came in for a medical checkup, not entertainment! Let's get back to my symptoms, please.`,
+                `Maybe another day, doctor, when I'm actually feeling better — right now I'd really rather talk about what brought me in.`,
+                `You've got a sense of humor, doctor, but I'm genuinely worried about my health. What would you like to ask about my symptoms?`
+            ];
+            offTopicReply = offTopicFallbacks[(session.offTopicCount - 1) % offTopicFallbacks.length];
         }
 
         session.history.push({ role: 'user', content: trimmedMsg });
@@ -3250,7 +3328,7 @@ You are a fictional patient in a clinical history-taking educational simulation.
 CRITICAL INSTRUCTIONS:
 1. Speak ONLY as the patient in natural, everyday first-person language ("I", "my", "me") in 1 to 3 sentences.
 2. Treat the dataset as a factual reference, not a script. Compose a fresh, context-aware reply in your own words; do not copy or recite source text. You may use ordinary conversational acknowledgments and express uncertainty, but do not invent symptoms, timeline, history, demographics, or other clinical facts.
-3. Answer only the question asked. Do not volunteer the entire history or fill gaps with guesses.
+3. Answer ONLY the specific question asked. Never volunteer unasked associated symptoms (such as prior flu-like illness or fever), pain radiation, positional or exertional triggers, or other pain types until the doctor specifically asks about them. Do not dump the whole history or fill gaps with guesses.
 4. ${specificInstruction}
 5. Avoid repeating the previous reply verbatim; rephrase naturally.
 6. Do not name or speculate on a diagnosis.

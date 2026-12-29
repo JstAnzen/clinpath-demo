@@ -71,6 +71,7 @@ const brandHomeBtn = document.getElementById('brandHomeBtn');
 const aiStatusPill = document.getElementById('aiStatusPill');
 const aiStatusDot = document.getElementById('aiStatusDot');
 const statusText = document.getElementById('statusText');
+const aiStatusCaret = document.getElementById('aiStatusCaret');
 
 // Setup Elements
 const setupNoticeBanner = document.getElementById('setupNoticeBanner');
@@ -140,6 +141,7 @@ const aiModelInput = document.getElementById('aiModelInput');
 const aiRemoteLocalHint = document.getElementById('aiRemoteLocalHint');
 const aiModalFeedback = document.getElementById('aiModalFeedback');
 const resetAiAutoBtn = document.getElementById('resetAiAutoBtn');
+const cancelAiModalBtn = document.getElementById('cancelAiModalBtn');
 const saveAiConfigBtn = document.getElementById('saveAiConfigBtn');
 
 // Internet Connectivity Banner
@@ -195,6 +197,11 @@ window.addEventListener('DOMContentLoaded', async () => {
   localStorage.removeItem('clinpath_ai_progress_v5');
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+  if (!isAiSwitcherEnabled()) {
+    aiStatusPill.classList.add('readonly');
+    aiStatusPill.title = 'Hosted Clinical AI status';
+    if (aiStatusCaret) aiStatusCaret.classList.add('hidden');
   }
   bindEvents();
   await checkAiConnection();
@@ -267,7 +274,7 @@ function renderStatusPill(status) {
   } else {
     aiStatusPill.classList.add('offline');
     aiStatusDot.classList.add('offline');
-    statusText.textContent = 'AI Offline · Switch';
+    statusText.textContent = isAiSwitcherEnabled() ? 'AI Offline · Switch' : 'AI Offline';
   }
 }
 
@@ -369,8 +376,11 @@ function bindEvents() {
   navPracticeBtn.addEventListener('click', () => showView('setup'));
   brandHomeBtn.addEventListener('click', () => showView('setup'));
   navProgressBtn.addEventListener('click', () => showView('progress'));
-  aiStatusPill.addEventListener('click', () => openAiModal());
+  aiStatusPill.addEventListener('click', () => {
+    if (isAiSwitcherEnabled() || !aiOnline) openAiModal();
+  });
   closeAiModalBtn.addEventListener('click', () => closeAiModal());
+  if (cancelAiModalBtn) cancelAiModalBtn.addEventListener('click', () => closeAiModal());
   aiModalBackdrop.addEventListener('click', (e) => {
     if (e.target === aiModalBackdrop) closeAiModal();
   });
@@ -390,7 +400,7 @@ function bindEvents() {
 
   aiProviderList.querySelectorAll('.provider-option').forEach(opt => {
     opt.addEventListener('click', () => {
-      selectModalProvider(opt.dataset.provider, true);
+      selectModalProvider(opt.dataset.provider, false);
     });
   });
 
@@ -636,6 +646,15 @@ function isRemoteHost() {
   return host && host !== 'localhost' && host !== '127.0.0.1';
 }
 
+function isAiSwitcherEnabled() {
+  if (!isRemoteHost()) return true;
+  try {
+    return new URLSearchParams(window.location.search).get('dev') === '1';
+  } catch {
+    return false;
+  }
+}
+
 function updateRemoteLocalHint() {
   const urlVal = (aiBaseUrlInput.value || '').toLowerCase();
   const pointsLocal = /localhost|127\.0\.0\.1|0\.0\.0\.0/.test(urlVal) || (modalSelectedProvider === 'ollama' && !urlVal);
@@ -715,8 +734,10 @@ function openAiModal(preferredProvider) {
   const initialProvider = preferredProvider || (activeAiConfig.provider === 'auto'
     ? (serverMeta.serverGeminiConfigured ? 'server_gemini' : 'ollama')
     : activeAiConfig.provider);
-  selectModalProvider(initialProvider, Boolean(preferredProvider));
+  selectModalProvider(initialProvider, false);
   aiModalBackdrop.classList.remove('hidden');
+  const modalBody = aiModalBackdrop.querySelector('.modal-body');
+  if (modalBody) modalBody.scrollTop = 0;
 }
 
 function closeAiModal() {

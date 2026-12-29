@@ -2170,6 +2170,7 @@ button:disabled {
 .provider-grid {
     display: flex;
     flex-direction: column;
+    flex-shrink: 0;
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-md);
     overflow: hidden;
@@ -2261,6 +2262,7 @@ button:disabled {
 .ai-config-fields {
     display: flex;
     flex-direction: column;
+    flex-shrink: 0;
     gap: 11px;
     padding: 14px;
     background: var(--bg-canvas);
@@ -2328,6 +2330,7 @@ button:disabled {
 }
 
 .modal-feedback {
+    flex-shrink: 0;
     font-size: 0.82rem;
     font-weight: 600;
     padding: 9px 12px;
@@ -2474,4 +2477,19 @@ button:disabled {
 
 .radio-card.selected {
   background: #f2f5fa;
+}
+
+.status-pill.readonly {
+    cursor: default;
+}
+
+.status-pill.readonly:hover {
+    border-color: var(--border-hairline);
+    background: var(--bg-paper);
+}
+
+.modal-footer-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }

@@ -44,7 +44,7 @@
                 <button type="button" id="aiStatusPill" class="status-pill" title="Switch AI engine (Cloud Gemini, Local Ollama, or Device AI)">
                     <span id="aiStatusDot" class="status-dot"></span>
                     <span id="statusText">Checking AI...</span>
-                    <span class="status-caret" aria-hidden="true">▾</span>
+                    <span id="aiStatusCaret" class="status-caret" aria-hidden="true">▾</span>
                 </button>
             </div>
         </div>
@@ -644,7 +644,10 @@
 
             <div class="modal-footer">
                 <button type="button" id="resetAiAutoBtn" class="btn-ghost">Use site default</button>
-                <button type="button" id="saveAiConfigBtn" class="btn-primary">Test &amp; Connect</button>
+                <div class="modal-footer-right">
+                    <button type="button" id="cancelAiModalBtn" class="btn-ghost">Cancel</button>
+                    <button type="button" id="saveAiConfigBtn" class="btn-primary">Test &amp; Connect</button>
+                </div>
             </div>
         </div>
     </div>
