@@ -3198,88 +3198,87 @@ button:disabled {
 }
 
 /* ========================================================================== */
-/* CLINICAL DARK MODE PALETTE — OPTION 3: DEEP INK NAVY                       */
-/* Anchored to ClinPath's signature midnight navy, parchment type & cerulean  */
+/* CLINICAL DARK MODE PALETTE — OPTION 1: NIGHT-SHIFT EDITORIAL               */
+/* Warm matte charcoal surfaces, warm ivory type, muted steel-blue accents    */
 /* ========================================================================== */
 :root[data-theme="dark"] {
     color-scheme: dark;
 
-    --bg-canvas: #08101c;
-    --bg-paper: #0f1a2b;
-    --bg-subtle: #152338;
-    --bg-hover: #1c2e48;
-    --border-hairline: #1f334f;
-    --border-strong: #324f78;
+    --bg-canvas: #111110;
+    --bg-paper: #181715;
+    --bg-subtle: #201f1c;
+    --bg-hover: #282623;
+    --border-hairline: #2d2b27;
+    --border-strong: #423e38;
 
-    --ink-primary: #f2efe9;
-    --ink-secondary: #b7c5da;
-    --ink-muted: #7f94b4;
+    --ink-primary: #f3f0ea;
+    --ink-secondary: #c2bcb2;
+    --ink-muted: #8f897f;
 
-    --navy-main: #3b82d6;
-    --navy-hover: #2d72c4;
-    --navy-soft: #132947;
-    --navy-border: #2f5b94;
+    --navy-main: #4a7fb5;
+    --navy-hover: #3b6ea3;
+    --navy-soft: #17222f;
+    --navy-border: #2f4b6b;
 
-    --pulse-crimson: #f87171;
-    --pulse-soft: #2a141c;
-    --pulse-border: #6d2635;
+    --pulse-crimson: #ef5350;
+    --pulse-soft: #2a1617;
+    --pulse-border: #69292c;
 
     --verified-green: #4ade80;
-    --verified-bg: #0e261d;
-    --verified-border: #215742;
+    --verified-bg: #11241a;
+    --verified-border: #245138;
 
     --amber-ink: #fbbf24;
-    --amber-bg: #291f0e;
-    --amber-border: #694c19;
+    --amber-bg: #292010;
+    --amber-border: #664c1d;
 
-    --monitor-bg: #050a12;
-    --monitor-cell: #0b1422;
-    --monitor-border: #1a2c46;
+    --monitor-bg: #0c0c0b;
+    --monitor-cell: #141412;
+    --monitor-border: #272522;
 }
 
 [data-theme="dark"] .topbar {
-    background: rgba(8, 16, 28, 0.90);
+    background: rgba(17, 17, 16, 0.90);
 }
 
 [data-theme="dark"] .brand-mark {
-    background: #162b49;
-    border: 1px solid #2b4d7c;
-    color: #f2efe9;
+    background: #1f334a;
+    color: #f3f0ea;
 }
 
 [data-theme="dark"] .theme-toggle-track {
-    background: #12243d;
-    border-color: #2b4c78;
+    background: #1e1d1a;
+    border-color: #3a3731;
 }
 
 [data-theme="dark"] .theme-toggle-thumb {
-    background: #3b82d6;
+    background: #4a7fb5;
     color: #f8fafc;
-    box-shadow: 0 1px 10px rgba(59, 130, 214, 0.50);
+    box-shadow: 0 1px 8px rgba(74, 127, 181, 0.45);
 }
 
 [data-theme="dark"] .setup-sheet,
 [data-theme="dark"] .encounter-banner,
 [data-theme="dark"] .verdict-sheet,
 [data-theme="dark"] .ai-modal {
-    box-shadow: 0 16px 42px rgba(3, 8, 16, 0.58);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.48);
 }
 
 [data-theme="dark"] .radio-card:hover,
 [data-theme="dark"] .provider-option:hover,
 [data-theme="dark"] .rubric-item-trigger:hover {
-    background: #142338;
+    background: #1e1d1a;
 }
 
 [data-theme="dark"] .radio-card.selected,
 [data-theme="dark"] .provider-option.selected {
-    background: #142945;
+    background: #17212d;
 }
 
 [data-theme="dark"] .chat-bubble.patient,
 [data-theme="dark"] .typing-indicator,
 [data-theme="dark"] .lab-results-list > div {
-    background: #132136;
+    background: #1d1c19;
 }
 
 [data-theme="dark"] .reasoning-field textarea,
@@ -3290,34 +3289,34 @@ button:disabled {
 [data-theme="dark"] .field-group select,
 [data-theme="dark"] .field-group textarea,
 [data-theme="dark"] .custom-case-modal select {
-    background: #0a1424;
+    background: #131210;
     color: var(--ink-primary);
     border-color: var(--border-hairline);
 }
 
 [data-theme="dark"] .verdict-head {
-    background: #132033;
+    background: #1c1b18;
 }
 
 [data-theme="dark"] .rubric-item-body {
-    background: #0c1626;
+    background: #141311;
     border-top-color: var(--border-hairline);
 }
 
 [data-theme="dark"] .modal-footer {
-    background: #0a1424;
+    background: #131210;
 }
 
 [data-theme="dark"] .modal-backdrop {
-    background: rgba(4, 9, 17, 0.78);
+    background: rgba(8, 8, 7, 0.76);
 }
 
 [data-theme="dark"] .clue-item.uncovered {
-    background: #0f241d;
+    background: #122118;
 }
 
 [data-theme="dark"] .btn-banner-retry:hover {
-    background: #3a2b13;
+    background: #3a2b14;
 }
 
 [data-theme="dark"] .btn-escalate:hover:not(:disabled),
@@ -3330,19 +3329,19 @@ button:disabled {
 [data-theme="dark"] .ecg-divider {
     border-radius: var(--radius-md);
     background-image:
-        linear-gradient(to right, rgba(59, 130, 214, 0.055) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(59, 130, 214, 0.055) 1px, transparent 1px);
-    background-size: 18px 18px;
+        linear-gradient(to right, rgba(239, 83, 80, 0.055) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(239, 83, 80, 0.055) 1px, transparent 1px);
+    background-size: 16px 16px;
 }
 
 [data-theme="dark"] .ecg-track {
-    stroke: #223857;
+    stroke: #34312c;
 }
 
 [data-theme="dark"] .ecg-trace {
     stroke: #ef4444;
-    stroke-opacity: 0.95;
-    filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.58));
+    stroke-opacity: 0.94;
+    filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.55));
 }
 
 [data-theme="dark"] .ecg-strip-card {
